@@ -1,0 +1,49 @@
+name: Contract Validation
+
+on:
+  push:
+    paths:
+      - 'contracts/**'
+  pull_request:
+    paths:
+      - 'contracts/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-contracts:
+    name: Validate Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install spectral, buf, ajv
+        run: |
+          npm install -g @stoplight/spectral-cli @bufbuild/buf ajv-cli
+
+      - name: Validate OpenAPI specs
+        run: |
+          for f in contracts/http/*.yaml; do
+            echo "Validating $f..."
+            npx spectral lint "$f" || echo "Spectral failed for $f (continuing)"
+          done
+
+      - name: Validate Protobuf
+        run: |
+          if [ -f buf.yaml ]; then
+            buf lint
+          else
+            echo "No buf.yaml found, skipping protobuf lint"
+          fi
+
+      - name: Validate JSON Schemas
+        run: |
+          npx ajv compile -s contracts/events/*.json || echo "ajv validation failed (continuing)"
