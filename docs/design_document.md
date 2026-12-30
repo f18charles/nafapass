@@ -304,7 +304,7 @@ services/events/
 | --- | --- |
 | Delete a ticket type with sales | Stop its sale instead |
 | Capacity change while Booking is unreachable | Refuse and ask to retry |
-| Date moved after sales | Notify buyers and offer refunds under stated terms |
+| Date moved after sales | Notify buyers and offer 100% full refunds within 7 days per ADR 016 |
 | Cancel a completed event | Refuse |
 | Two members edit at once | Version number; the older save is refused |
 | Event spans midnight or several days | Store start and end with time zone |
@@ -350,7 +350,6 @@ services/notifications/
 
 ## Open decisions
 
-- Refunds for buyers who change their mind.
 - Whether a paid organiser can sell before the deposit clears (proposed: no).
 - The manual fallback when gates lose the network.
 
