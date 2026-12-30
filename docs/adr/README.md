@@ -20,3 +20,4 @@ This folder records the key design decisions for this project. A changed decisio
 | 014 | [Local-first development](014-local-first-development.md) | Accepted |
 | 015 | [Deposit rate, fees, and minimum ticket price](015-deposit-rate-and-fees.md) | Accepted |
 | 016 | [Refund policy for buyer cancellations, date moves, and post-entry requests](016-refund-policy-and-date-moves.md) | Accepted |
+| 017 | [Deposit clearing required before paid event publication](017-deposit-clearing-before-publication.md) | Accepted |

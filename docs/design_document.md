@@ -350,7 +350,6 @@ services/notifications/
 
 ## Open decisions
 
-- Whether a paid organiser can sell before the deposit clears (proposed: no).
 - The manual fallback when gates lose the network.
 
 ## Checklist before real money
