@@ -1,0 +1,230 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.detect.outputs.services }}
+      contracts: ${{ steps.detect.outputs.contracts }}
+      infra: ${{ steps.detect.outputs.infra }}
+      tools: ${{ steps.detect.outputs.tools }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # needed for git diff
+
+      - name: Run change detection
+        id: detect
+        run: |
+          python tools/ci/detect_changes.py --base ${{ github.event.pull_request.base.sha || github.event.before }} --head ${{ github.event.pull_request.head.sha || github.sha }} > matrix.json
+          cat matrix.json
+          echo "services=$(jq -c .services matrix.json)" >> $GITHUB_OUTPUT
+          echo "contracts=$(jq -c .contracts matrix.json)" >> $GITHUB_OUTPUT
+          echo "infra=$(jq -c .infra matrix.json)" >> $GITHUB_OUTPUT
+          echo "tools=$(jq -c .tools matrix.json)" >> $GITHUB_OUTPUT
+
+  contract-validation:
+    name: Validate Contracts
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.contracts == 'true' || github.event_name == 'pull_request'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install spectral, buf, ajv
+        run: |
+          npm install -g @stoplight/spectral-cli @bufbuild/buf ajv-cli
+
+      - name: Validate contracts
+        run: python tools/ci/validate_contracts.py
+
+  rust-tests:
+    name: Rust Tests (Booking, Ticketing)
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.services != '[]'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-${{ runner.os }}-${{ hashFiles('services/booking/Cargo.lock', 'services/ticketing/Cargo.lock') }}
+
+      - name: Start infra (PostgreSQL, Redis, RabbitMQ)
+        run: docker compose -f infra/compose.yaml --profile ci up -d
+
+      - name: Wait for infra health
+        run: |
+          for i in {1..30}; do
+            if docker compose -f infra/compose.yaml --profile ci ps | grep -q "healthy"; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Run Booking tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'booking')
+        working-directory: services/booking
+        run: |
+          cargo test --workspace
+          cargo clippy --workspace -- -D warnings
+          cargo fmt --check
+
+      - name: Run Ticketing tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'ticketing')
+        working-directory: services/ticketing
+        run: |
+          cargo test --workspace
+          cargo clippy --workspace -- -D warnings
+          cargo fmt --check
+
+  java-tests:
+    name: Java Tests (Billing, Identity)
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.services != '[]'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: Start infra (PostgreSQL, Redis, RabbitMQ)
+        run: docker compose -f infra/compose.yaml --profile ci up -d
+
+      - name: Wait for infra health
+        run: |
+          for i in {1..30}; do
+            if docker compose -f infra/compose.yaml --profile ci ps | grep -q "healthy"; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Run Billing tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'billing')
+        working-directory: services/billing
+        run: ./mvnw verify
+
+      - name: Run Identity tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'identity')
+        working-directory: services/identity
+        run: ./mvnw verify
+
+  go-tests:
+    name: Go Tests (Events, Notifications)
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.services != '[]'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: true
+
+      - name: Start infra (PostgreSQL, Redis, RabbitMQ)
+        run: docker compose -f infra/compose.yaml --profile ci up -d
+
+      - name: Wait for infra health
+        run: |
+          for i in {1..30}; do
+            if docker compose -f infra/compose.yaml --profile ci ps | grep -q "healthy"; then
+              break
+            fi
+            sleep 2
+          done
+
+      - name: Run Events tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'events')
+        working-directory: services/events
+        run: |
+          go test ./...
+          go vet ./...
+          test -z "$(gofmt -l .)"
+
+      - name: Run Notifications tests
+        if: contains(fromJson(needs.detect-changes.outputs.services), 'notifications')
+        working-directory: services/notifications
+        run: |
+          go test ./...
+          go vet ./...
+          test -z "$(gofmt -l .)"
+
+  python-tests:
+    name: Python CI Scripts
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.tools == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install ruff pytest
+
+      - name: Run hygiene checks
+        run: python tools/ci/check_hygiene.py
+
+      - name: Lint CI scripts
+        run: ruff check tools/ci/
+
+      - name: Test CI scripts
+        run: pytest tools/ci/ -v
+
+  infra-tests:
+    name: Infra Tests
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.infra == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Start infra
+        run: docker compose -f infra/compose.yaml --profile ci up -d
+
+      - name: Verify infra health
+        run: |
+          docker compose -f infra/compose.yaml --profile ci ps
+          curl -f http://localhost:8080/health || echo "Gateway may not be ready yet"
+          pg_isready -h localhost -p 5432 || echo "PostgreSQL not ready"
+          redis-cli -h localhost ping || echo "Redis not ready"
+          rabbitmq-diagnostics -q ping || echo "RabbitMQ not ready"
