@@ -13,8 +13,9 @@ This folder records the key design decisions for this project. A changed decisio
 | 007 | [RabbitMQ with outbox and inbox tables](007-rabbitmq-outbox-inbox.md) | Accepted |
 | 008 | [Platform collects money and pays organisers after the event](008-platform-collects-and-pays-out.md) | Accepted |
 | 009 | [Full refunds on cancelled events](009-cancelled-event-full-refund.md) | Accepted |
-| 010 | [Organiser deposit for paid events](010-organiser-deposit-for-paid-events.md) | Proposed |
+| 010 | [Organiser deposit for paid events](010-organiser-deposit-for-paid-events.md) | Accepted |
 | 011 | [Guest booking with phone verification](011-guest-booking-verification.md) | Accepted |
 | 012 | [On-demand HTML tickets and invoices](012-on-demand-html-rendering.md) | Accepted |
 | 013 | [Online-only check-in for version one](013-online-only-check-in.md) | Accepted |
 | 014 | [Local-first development](014-local-first-development.md) | Accepted |
+| 015 | [Deposit rate, fees, and minimum ticket price](015-deposit-rate-and-fees.md) | Accepted |

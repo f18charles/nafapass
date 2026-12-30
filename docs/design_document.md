@@ -161,13 +161,13 @@ Tickets need a unique `(order_id, ticket_type_id, seat_no)` so a repeat cannot i
 
 Owns `invoices`, `payments`, `refunds`, `payouts`, `deposits`.
 
-**Deposit rule (proposed)**
+**Deposit rule (accepted, ADR 015)**
 
-- Before publishing a paid event, the organiser pays a refundable deposit: expected gross at capacity multiplied by an estimated cost rate, with a minimum.
+- Before publishing a paid event, the organiser pays a refundable deposit: 5% of expected gross at capacity, minimum KES 2,000 (200,000 cents).
 - Successful event: the deposit is returned with the payout.
-- Cancelled event: buyers are refunded in full and the payout is cancelled. The deposit pays actual transaction costs and a stated cancellation fee; the remainder is returned.
-- If costs exceed the deposit, the organiser owes the difference and cannot publish again until it is paid.
-- Free events need no deposit.
+- Cancelled event: buyers are refunded in full and the payout is cancelled. The deposit pays actual transaction costs (payment, refund, and notification fees) and a flat cancellation fee of KES 5,000 (500,000 cents); the remainder is returned.
+- If costs exceed the deposit, the organiser owes the difference, invoiced by Billing and payable within 14 days, and cannot publish again until it is paid.
+- Free events need no deposit. Paid ticket prices must be at least KES 100 (10,000 cents).
 - The terms must state all of this before payment. Check them legally before using real money.
 
 ```
@@ -220,7 +220,7 @@ services/billing/
 | Refund fails (closed or changed account) | Retry, then queue for an admin |
 | Event cancelled with payments still pending | Refund any that later succeed |
 | Cancellation after payout | Block: payout happens only after completion |
-| Ticket price below the transaction cost | Set a minimum paid price |
+| Ticket price below the transaction cost | Reject below the KES 100 minimum paid price (ADR 015) |
 
 ## 4. Identity service (Java)
 
@@ -350,7 +350,10 @@ services/notifications/
 
 ## Open decisions
 
-- The cost rate, minimum deposit and cancellation fee.
 - Refunds for buyers who change their mind.
 - Whether a paid organiser can sell before the deposit clears (proposed: no).
 - The manual fallback when gates lose the network.
+
+## Checklist before real money
+
+- [ ] Legal review of the deposit terms, cancellation fee, and refund wording (ADR 015).

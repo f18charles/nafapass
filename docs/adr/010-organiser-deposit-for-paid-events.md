@@ -1,6 +1,6 @@
 # 010: Organiser deposit for paid events
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 
 ## Context
@@ -9,7 +9,7 @@ When a paid event is cancelled, buyers receive full refunds, leaving transaction
 
 ## Decision
 
-Paid events require a refundable organiser deposit. It is returned after a successful event. On cancellation, it covers transaction costs and a stated fee, and the rest is returned. Any shortfall is owed by the organiser. Rate, minimum, and fee are not yet decided.
+Paid events require a refundable organiser deposit. It is returned after a successful event. On cancellation, it covers transaction costs and a stated fee, and the rest is returned. Any shortfall is owed by the organiser. The rate, minimum, and fee are fixed in ADR 015: 5% cost rate, KES 2,000 minimum deposit, flat KES 5,000 cancellation fee, and KES 100 minimum paid ticket price.
 
 ## Alternatives
 
@@ -25,4 +25,3 @@ Good:
 Bad:
 
 - Creates a barrier for small organisers.
-- Rate, minimum, and fee are not yet decided.
