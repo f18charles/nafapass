@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package nafapass.identity;
+
+service IdentityRpc {
+  rpc VerifyStaff (StaffVerificationRequest) returns (StaffVerificationResponse);
+}
+
+message StaffVerificationRequest {
+  string user_id = 1;
+  string org_id = 2;
+  string request_id = 3;
+}
+
+message StaffVerificationResponse {
+  bool verified = 1;
+  bool active_member = 2;
+  string role = 3;
+}

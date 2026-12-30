@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "order.paid",
+  "type": "object",
+  "required": ["message_id", "event_type", "version", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "message_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "order.paid" },
+    "version": { "type": "integer", "minimum": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "aggregate_id": { "type": "string", "format": "uuid" },
+    "aggregate_version": { "type": "integer" },
+    "data": {
+      "type": "object",
+      "required": ["order_id", "event_id", "items"],
+      "properties": {
+        "order_id": { "type": "string", "format": "uuid" },
+        "event_id": { "type": "string", "format": "uuid" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ticket_type_id", "quantity"],
+            "properties": {
+              "ticket_type_id": { "type": "string", "format": "uuid" },
+              "quantity": { "type": "integer" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

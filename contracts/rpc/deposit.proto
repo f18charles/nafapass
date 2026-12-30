@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package nafapass.billing;
+
+service BillingRpc {
+  rpc CheckDepositCleared (DepositCheckRequest) returns (DepositCheckResponse);
+}
+
+message DepositCheckRequest {
+  string event_id = 1;
+  string request_id = 2;
+}
+
+message DepositCheckResponse {
+  bool cleared = 1;
+  string state = 2; // due, pending, held, returned, applied
+}

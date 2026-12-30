@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "payment.succeeded",
+  "type": "object",
+  "required": ["message_id", "event_type", "version", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "message_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "payment.succeeded" },
+    "version": { "type": "integer", "minimum": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "aggregate_id": { "type": "string", "format": "uuid" },
+    "aggregate_version": { "type": "integer" },
+    "data": {
+      "type": "object",
+      "required": ["payment_id", "order_id", "amount_cents", "provider"],
+      "properties": {
+        "payment_id": { "type": "string", "format": "uuid" },
+        "order_id": { "type": "string", "format": "uuid" },
+        "amount_cents": { "type": "integer" },
+        "provider": { "type": "string" }
+      }
+    }
+  }
+}

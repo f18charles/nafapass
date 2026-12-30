@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package nafapass.booking;
+
+import "google/protobuf/timestamp.proto";
+
+service BookingRpc {
+  rpc CheckCapacity (CapacityCheckRequest) returns (CapacityCheckResponse);
+}
+
+message CapacityCheckRequest {
+  string event_id = 1;
+  string ticket_type_id = 2;
+  int32 proposed_capacity = 3;
+  string request_id = 4;
+}
+
+message CapacityCheckResponse {
+  bool allowed = 1;
+  int32 current_sold = 2;
+  int32 current_held = 3;
+  string message = 4;
+}

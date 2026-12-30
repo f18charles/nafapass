@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "refund.completed",
+  "type": "object",
+  "required": ["message_id", "event_type", "version", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "message_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "refund.completed" },
+    "version": { "type": "integer", "minimum": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "aggregate_id": { "type": "string", "format": "uuid" },
+    "aggregate_version": { "type": "integer" },
+    "data": {
+      "type": "object",
+      "required": ["refund_id", "order_id", "amount_cents", "currency_code"],
+      "properties": {
+        "refund_id": { "type": "string", "format": "uuid" },
+        "order_id": { "type": "string", "format": "uuid" },
+        "amount_cents": { "type": "integer" },
+        "currency_code": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

@@ -22,3 +22,5 @@ This folder records the key design decisions for this project. A changed decisio
 | 016 | [Refund policy for buyer cancellations, date moves, and post-entry requests](016-refund-policy-and-date-moves.md) | Accepted |
 | 017 | [Deposit clearing required before paid event publication](017-deposit-clearing-before-publication.md) | Accepted |
 | 018 | [Manual gate fallback during network outages](018-gate-network-fallback.md) | Accepted |
+| 019 | [Local infrastructure and service scaffolding](019-local-infrastructure-and-service-scaffolding.md) | Accepted |
+| 020 | [Shared API, RPC, and event schema contracts](020-shared-api-rpc-event-schema-contracts.md) | Accepted |
