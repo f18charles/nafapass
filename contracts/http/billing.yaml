@@ -1,0 +1,298 @@
+openapi: 3.1.0
+info:
+  title: Billing Service API
+  version: 1.0.0
+  description: >
+    Invoices (HTML render/view), payment initiation, provider callback endpoint,
+    refunds, deposits, payouts. Money is an integer in cents.
+servers:
+  - url: /api/v1/billing
+paths:
+  /invoices/{invoice_id}:
+    get:
+      summary: Invoice view (HTML render on demand per ADR 012).
+      operationId: getInvoice
+      parameters:
+        - name: invoice_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Invoice document.
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Unknown invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payments:
+    post:
+      summary: Request money from the payment provider. Requires Idempotency-Key.
+      operationId: startPayment
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartPaymentRequest'
+      responses:
+        '202':
+          description: Payment pending; provider callback will follow.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          description: Amount below minimum paid price (ADR 015) or currency invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /callbacks/{provider}:
+    post:
+      summary: Provider callback. Verified and recorded once; repeated callbacks ignored.
+      operationId: providerCallback
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [mpesa, card]
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Callback accepted; wrong-amount or forged callbacks are rejected and flagged.
+        '400':
+          description: Callback cannot be proven genuine; confirm with a status query.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /refunds:
+    post:
+      summary: Refund with retries. Never exceeds the amount paid, including under parallel requests.
+      operationId: createRefund
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id]
+              properties:
+                order_id:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  enum: [event_cancelled, date_moved, buyer_change_of_mind, duplicate_payment, admin]
+      responses:
+        '201':
+          description: Refund queued (full refund per ADR 009; policy per ADR 016).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '409':
+          description: Already refunded; cancels duplicate refund requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /deposits:
+    post:
+      summary: Pay the organiser deposit before publishing a paid event (ADR 010, 015, 017).
+      operationId: payDeposit
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, amount_cents, currency_code]
+              properties:
+                event_id:
+                  type: string
+                  format: uuid
+                amount_cents:
+                  type: integer
+                  description: 5% of expected gross at capacity, minimum 200,000 cents.
+                currency_code:
+                  type: string
+                  example: KES
+      responses:
+        '202':
+          description: Deposit payment pending; must clear before event.published (ADR 017).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deposit'
+        '400':
+          description: Amount below the minimum deposit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      summary: Deposit status for an event.
+      operationId: getDeposit
+      parameters:
+        - name: event_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Deposit state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deposit'
+  /payouts/{payout_id}/approve:
+    post:
+      summary: Admin-approved payout after event completion; gross less refunds and fee.
+      operationId: approvePayout
+      parameters:
+        - name: payout_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Payout queued.
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Disputes or refunds still open; payout must wait.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required on endpoints that create or charge something.
+  schemas:
+    StartPaymentRequest:
+      type: object
+      required: [order_id, amount_cents, currency_code, provider]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        amount_cents:
+          type: integer
+        currency_code:
+          type: string
+        provider:
+          type: string
+          enum: [mpesa, card]
+        phone:
+          type: string
+          description: For M-Pesa.
+    Payment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, succeeded, failed]
+        amount_cents:
+          type: integer
+        currency_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Refund:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        amount_cents:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    Deposit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [due, pending, held, returned, applied]
+        amount_cents:
+          type: integer
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+          format: uuid

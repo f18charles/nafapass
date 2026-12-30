@@ -1,0 +1,337 @@
+openapi: 3.1.0
+info:
+  title: Identity Service API
+  version: 1.0.0
+  description: >
+    User registration, sign-in, password reset, guest phone OTP verification,
+    JWKS/public keys, admin organiser approval, organisation member management.
+servers:
+  - url: /api/v1/identity
+paths:
+  /register:
+    post:
+      summary: Register a new user account and start email verification.
+      operationId: registerUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created; verification email queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+        '409':
+          description: Email already in use (same message for any case variant).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sign-in:
+    post:
+      summary: Check credentials and start a session.
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: Session started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInResponse'
+        '401':
+          description: Bad credentials (same message for unknown email or wrong password).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /password-reset:
+    post:
+      summary: Request a single-use password reset link; ends existing sessions when used.
+      operationId: requestPasswordReset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Accepted; same response whether or not the account exists.
+  /password-reset/confirm:
+    post:
+      summary: Consume the reset token and set a new password.
+      operationId: confirmPasswordReset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token:
+                  type: string
+                new_password:
+                  type: string
+                  format: password
+      responses:
+        '204':
+          description: Password changed; all sessions ended.
+        '400':
+          description: Token invalid, expired or already used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /guest/otp:
+    post:
+      summary: Send a one-time code to a guest phone number (normalised before limits).
+      operationId: requestGuestOtp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  example: "0712345678 or +254712345678"
+      responses:
+        '202':
+          description: Code sent; limited by phone, address and overall spend.
+        '429':
+          description: Rate limited.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /guest/verify:
+    post:
+      summary: Check the one-time code and issue a guest token bound to the phone.
+      operationId: verifyGuestPhone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '200':
+          description: Guest token issued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestTokenResponse'
+        '400':
+          description: Code wrong, expired or already used (three tries allowed).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /.well-known/jwks.json:
+    get:
+      summary: Publish current and previous signing keys during rotation.
+      operationId: getJwks
+      responses:
+        '200':
+          description: JSON Web Key Set.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+  /admin/organisers/approve:
+    post:
+      summary: Admin decision to approve an organiser.
+      operationId: approveOrganiser
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Approved.
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organisations/{org_id}/members:
+    post:
+      summary: Add a member to an organisation.
+      operationId: addMember
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, role]
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+                role:
+                  type: string
+                  enum: [owner, organiser, staff]
+      responses:
+        '201':
+          description: Member added.
+        '403':
+          description: Caller not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      summary: Remove a member. Refused for the last member.
+      operationId: removeMember
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '204':
+          description: Member removed.
+        '409':
+          description: Last member cannot remove themselves.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    RegisterResponse:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        verification_sent:
+          type: boolean
+    SignInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    SignInResponse:
+      type: object
+      properties:
+        session_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC.
+    GuestTokenResponse:
+      type: object
+      properties:
+        guest_token:
+          type: string
+        phone:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: Service-scoped error code.
+        message:
+          type: string
+        request_id:
+          type: string
+          format: uuid

@@ -1,0 +1,74 @@
+openapi: 3.1.0
+info:
+  title: Notifications Service API
+  version: 1.0.0
+  description: Health and delivery status endpoints.
+servers:
+  - url: /api/v1/notifications
+paths:
+  /health/live:
+    get:
+      summary: Liveness probe.
+      operationId: getLive
+      responses:
+        '200':
+          description: Alive.
+  /health/ready:
+    get:
+      summary: Readiness probe.
+      operationId: getReady
+      responses:
+        '200':
+          description: Ready.
+  /deliveries/{delivery_id}:
+    get:
+      summary: Check delivery status of a message.
+      operationId: getDeliveryStatus
+      parameters:
+        - name: delivery_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Delivery status details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  channel:
+                    type: string
+                    enum: [email, sms]
+                  status:
+                    type: string
+                    enum: [pending, sent, failed, dlq]
+                  attempts:
+                    type: integer
+components:
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+          format: uuid

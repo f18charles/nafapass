@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "invoice.settled",
+  "type": "object",
+  "required": ["message_id", "event_type", "version", "occurred_at", "aggregate_id", "data"],
+  "properties": {
+    "message_id": { "type": "string", "format": "uuid" },
+    "event_type": { "type": "string", "const": "invoice.settled" },
+    "version": { "type": "integer", "minimum": 1 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "request_id": { "type": "string", "format": "uuid" },
+    "aggregate_id": { "type": "string", "format": "uuid" },
+    "aggregate_version": { "type": "integer" },
+    "data": {
+      "type": "object",
+      "required": ["invoice_id", "order_id", "is_free"],
+      "properties": {
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "order_id": { "type": "string", "format": "uuid" },
+        "is_free": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: Booking Service API
+  version: 1.0.0
+  description: >
+    Place hold, checkout, order status. Never oversells; Redis holds;
+    conditional final sale.
+servers:
+  - url: /api/v1/booking
+paths:
+  /holds:
+    post:
+      summary: Verify token, check limits, and reserve seats. One active hold per phone and ID per event.
+      operationId: placeHold
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+      responses:
+        '201':
+          description: Seats held; hold token returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldResponse'
+        '409':
+          description: Sold out, or hold limit reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '400':
+          description: Quantity zero, negative, or over the limit; ticket type from another event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Redis is down; refuse new holds, do not sell without them.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /holds/{hold_token}:
+    delete:
+      summary: Release seats once; safe to repeat.
+      operationId: releaseHold
+      parameters:
+        - name: hold_token
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '204':
+          description: Released (idempotent).
+  /checkout:
+    post:
+      summary: Turn a live hold into an order. Requires Idempotency-Key; same key creates one order.
+      operationId: checkout
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hold_token]
+              properties:
+                hold_token:
+                  type: string
+                guest:
+                  type: object
+                  properties:
+                    national_id:
+                      type: string
+                      description: National ID, or passport number if no national ID.
+                    email:
+                      type: string
+                      format: email
+                    phone:
+                      type: string
+      responses:
+        '201':
+          description: Order created; price captured with the hold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '409':
+          description: Hold expired while checkout was running; one atomic check decided.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /orders/{order_id}:
+    get:
+      summary: Order status.
+      operationId: getOrderStatus
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '404':
+          description: Unknown order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  parameters:
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+      description: Required on endpoints that create or charge something.
+  schemas:
+    HoldRequest:
+      type: object
+      required: [event_id, items]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [ticket_type_id, quantity]
+            properties:
+              ticket_type_id:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 1
+    HoldResponse:
+      type: object
+      properties:
+        hold_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: ISO-8601 UTC.
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              ticket_type_id:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+              unit_price_cents:
+                type: integer
+                description: Price captured with the hold.
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, paid, rejected, expired, refunded]
+        total_cents:
+          type: integer
+        currency_code:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              ticket_type_id:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+              unit_price_cents:
+                type: integer
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+          format: uuid
