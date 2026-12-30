@@ -6,7 +6,7 @@
 
 ## Context
 
-ADR 013 makes version one check-in strictly online-only: a ticket is admitted by one atomic database update. When a venue's network fails, gates cannot validate codes, and offline scanning was rejected as unsafe. A manual fallback is needed that does not break the single-entry guarantee.
+ADR 013 makes version one check-in strictly online-only: a ticket is admitted by one atomic database update, which is what guarantees a ticket admits only once. When a venue's network fails, gates cannot validate codes, and offline scanning was rejected as unsafe. A manual fallback is needed that does not break the single-entry guarantee.
 
 ## Decision
 
