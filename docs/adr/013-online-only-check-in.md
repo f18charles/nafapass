@@ -9,7 +9,7 @@ Gate staff need to admit each ticket only once.
 
 ## Decision
 
-Version one check-in is online only. A ticket is marked used in one atomic update. Fallback behaviour during a network outage is not yet decided.
+Version one check-in is online only. A ticket is marked used in one atomic update. If the venue network fails, gates use the manual fallback defined in ADR 018.
 
 ## Alternatives
 
@@ -23,5 +23,4 @@ Good:
 
 Bad:
 
-- Gates depend on the network.
-- Fallback is not yet decided.
+- Gates depend on the network; outages fall back to the slower manual process in ADR 018.

@@ -154,7 +154,7 @@ Tickets need a unique `(order_id, ticket_type_id, seat_no)` so a repeat cannot i
 | Refund requested after entry | Flag for an admin |
 | Cancellation arrives before `order.paid` | Remember it; issue nothing valid |
 | Code collision | Unique constraint; generate again |
-| Venue network fails | Version one cannot admit; agree a manual fallback |
+| Venue network fails | Version one cannot admit; agree a manual fallback per ADR 018 |
 | Venue or time changes | Documents show the new details |
 
 ## 3. Billing service (Java)
@@ -350,7 +350,7 @@ services/notifications/
 
 ## Open decisions
 
-- The manual fallback when gates lose the network.
+None. All M0 design decisions are recorded in the ADR index.
 
 ## Checklist before real money
 
