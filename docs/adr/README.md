@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+This folder records the key design decisions for this project. A changed decision gets a new ADR that supersedes the old one.
+
+| Number | Title | Status |
+|---|---|---|
+| 001 | [Microservices architecture](001-microservices-architecture.md) | Accepted |
+| 002 | [Monorepo with shared contracts](002-monorepo-shared-contracts.md) | Accepted |
+| 003 | [Service-owned data on shared infrastructure](003-database-per-service-schema.md) | Accepted |
+| 004 | [Multiple languages across services](004-polyglot-languages.md) | Accepted |
+| 005 | [PostgreSQL as the source of truth](005-postgresql-source-of-truth.md) | Accepted |
+| 006 | [Redis seat holds and conditional final sale](006-redis-seat-holds.md) | Accepted |
+| 007 | [RabbitMQ with outbox and inbox tables](007-rabbitmq-outbox-inbox.md) | Accepted |
+| 008 | [Platform collects money and pays organisers after the event](008-platform-collects-and-pays-out.md) | Accepted |
+| 009 | [Full refunds on cancelled events](009-cancelled-event-full-refund.md) | Accepted |
+| 010 | [Organiser deposit for paid events](010-organiser-deposit-for-paid-events.md) | Proposed |
+| 011 | [Guest booking with phone verification](011-guest-booking-verification.md) | Accepted |
+| 012 | [On-demand HTML tickets and invoices](012-on-demand-html-rendering.md) | Accepted |
+| 013 | [Online-only check-in for version one](013-online-only-check-in.md) | Accepted |
+| 014 | [Local-first development](014-local-first-development.md) | Accepted |
