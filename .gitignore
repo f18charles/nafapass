@@ -1,0 +1,58 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# --- Rust ---
+target/
+Cargo.lock.bak
+
+# --- Java / Gradle / Maven ---
+.gradle/
+build/
+out/
+target/classes/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# --- Go ---
+*.exe
+*.test
+*.out
+bin/
+
+# --- Secrets and local config ---
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.npmrc
+.git-credentials
+
+# --- IDE / editor ---
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# --- Logs and local data ---
+*.log
+logs/
+
+# --- Docker / local test data ---
+*.tsv
+coverage/

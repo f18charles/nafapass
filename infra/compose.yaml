@@ -51,5 +51,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # ------------------------------------------------------------------
+  # Fake payment provider — runs in the "tools" profile only.
+  #   docker compose -f infra/compose.yaml --profile tools up
+  # ------------------------------------------------------------------
+  fake-payment-provider:
+    build:
+      context: .
+      dockerfile: tools/fake_payment_provider/Dockerfile
+    container_name: nafapass-fake-payment
+    profiles:
+      - tools
+    environment:
+      FAKE_PROVIDER_PORT: "8091"
+      FAKE_PROVIDER_CALLBACK_URL: "http://host.docker.internal:8081/api/v1/billing/callbacks/fake"
+    ports:
+      - "8091:8091"
+    depends_on:
+      - postgres
+
 volumes:
   pgdata:

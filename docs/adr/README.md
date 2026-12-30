@@ -25,3 +25,5 @@ This folder records the key design decisions for this project. A changed decisio
 | 019 | [Local infrastructure and service scaffolding](019-local-infrastructure-and-service-scaffolding.md) | Accepted |
 | 020 | [Shared API, RPC, and event schema contracts](020-shared-api-rpc-event-schema-contracts.md) | Accepted |
 | 021 | [Shared service platform conventions](021-shared-service-platform-conventions.md) | Accepted |
+| 022 | [CI pipelines with change detection and Python CI scripts](022-ci-pipelines-change-detection.md) | Accepted |
+| 023 | [Python fake payment provider and load testing harness](023-fake-payment-provider-and-load-tests.md) | Accepted |
