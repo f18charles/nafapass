@@ -42,8 +42,8 @@ docker compose -f infra/compose.yaml down -v   # removes volumes (drops data)
 # Check all containers are healthy
 docker compose -f infra/compose.yaml ps
 
-# Verify schemas and isolated users
-docker exec -i nafapass-postgres psql -f infra/initdb.d/01-schemas.sql
+# Verify schemas and isolated users (run from the repo root)
+docker exec -i nafapass-postgres psql -U postgres < infra/initdb.d/01-schemas.sql
 
 # Verify cross-schema read is denied
 # (run as postgres superuser):

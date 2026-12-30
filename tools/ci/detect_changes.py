@@ -22,8 +22,7 @@ import json
 import subprocess
 import sys
 import argparse
-from pathlib import Path
-from typing import List, Set, Dict
+from typing import List, Dict
 
 
 SERVICE_DIRS = {
@@ -98,7 +97,7 @@ def main():
     if args.pr:
         # For PR, we need to fetch the PR base/head
         # This would require gh CLI or GitHub API; simplified for now
-        print(f"PR mode not fully implemented; use --base and --head", file=sys.stderr)
+        print("PR mode not fully implemented; use --base and --head", file=sys.stderr)
         sys.exit(1)
 
     changed_files = run_git_diff(args.base, args.head)

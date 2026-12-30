@@ -85,29 +85,29 @@ def main():
     print("=== Scanning for committed secrets ===")
     secrets = find_secret_files()
     if secrets:
-        print("❌ Found potential secret files:")
+        print("[FAIL] Found potential secret files:")
         for f in secrets:
             print(f"  {f.relative_to(ROOT)}")
         all_ok = False
     else:
-        print("✅ No secret files found")
+        print("[OK] No secret files found")
 
     # 2. Service required files
     print("\n=== Checking service required files ===")
     missing = check_service_files()
     if missing:
-        print("❌ Missing required files:")
+        print("[FAIL] Missing required files:")
         for svc, req in missing:
             print(f"  {svc}: missing {req}")
         all_ok = False
     else:
-        print("✅ All services have required files")
+        print("[OK] All services have required files")
 
     if all_ok:
-        print("\n✅ All hygiene checks passed")
+        print("\n[OK] All hygiene checks passed")
         sys.exit(0)
     else:
-        print("\n❌ Hygiene checks failed")
+        print("\n[FAIL] Hygiene checks failed")
         sys.exit(1)
 
 
