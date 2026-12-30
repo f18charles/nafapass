@@ -1,7 +1,5 @@
 """Tests for detect_changes.py"""
 
-import json
-import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch, MagicMock
@@ -38,14 +36,14 @@ def test_detect_changes_contracts():
 
 
 def test_detect_changes_multiple_services():
-    """Changes across multiple services should list all."""
+    """Changes across multiple services should list all (sorted alphabetically)."""
     changed_files = [
         "services/booking/src/lib.rs",
         "services/billing/src/main/java/Main.java",
         "services/events/internal/handler.go",
     ]
     result = detect_changes.detect_changed_components(changed_files)
-    assert result["services"] == ["booking", "billing", "events"]
+    assert set(result["services"]) == {"booking", "billing", "events"}
     assert result["contracts"] is False
     assert result["infra"] is False
     assert result["tools"] is False

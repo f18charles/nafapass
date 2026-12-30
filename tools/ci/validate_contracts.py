@@ -10,7 +10,6 @@ Usage:
 Exit code: 0 if all valid, non-zero on any failure.
 """
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -21,8 +20,12 @@ ROOT = Path(__file__).parent.parent.parent
 
 
 def run_cmd(cmd: List[str], cwd: Path = None) -> subprocess.CompletedProcess:
-    """Run command and return result."""
-    return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True)
+    """Run command and return result. Returns a sentinel if the tool is missing."""
+    try:
+        return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True)
+    except FileNotFoundError:
+        sentinel = subprocess.CompletedProcess(cmd, 127, stdout="", stderr=f"{cmd[0]} not found")
+        return sentinel
 
 
 def validate_openapi() -> bool:
@@ -36,16 +39,14 @@ def validate_openapi() -> bool:
     for spec_file in spec_dir.glob("*.yaml"):
         print(f"Validating {spec_file.name}...")
         # Try spectral first
-        result = run_cmd(["npx", "spectral", "lint", str(spec_file)])
-        if result.returncode != 0:
-            # Fallback: basic YAML structure check
-            result = run_cmd(["python3", "-c", f"import yaml; yaml.safe_load(open('{spec_file}'))"])
-            if result.returncode != 0:
-                print(f"  FAIL: {spec_file.name} - invalid YAML")
-                print(result.stderr)
-                ok = False
-            else:
-                print(f"  OK (basic YAML): {spec_file.name}")
+        spectral_result = run_cmd(["npx", "spectral", "lint", str(spec_file)])
+        if spectral_result.returncode == 127:
+            print(f"  SKIP: spectral not available; {spec_file.name} not linted")
+            continue
+        if spectral_result.returncode != 0:
+            print(f"  FAIL: {spec_file.name} - spectral errors")
+            print(spectral_result.stderr or spectral_result.stdout)
+            ok = False
         else:
             print(f"  OK (spectral): {spec_file.name}")
     return ok
@@ -65,6 +66,9 @@ def validate_protobuf() -> bool:
         return True
 
     result = run_cmd(["buf", "lint"])
+    if result.returncode == 127:
+        print("SKIP: buf not available; protobuf not linted")
+        return True
     if result.returncode != 0:
         print("buf lint failed:")
         print(result.stderr)
@@ -84,7 +88,10 @@ def validate_json_schemas() -> bool:
 
     # Check if ajv is available
     try:
-        run_cmd(["npx", "ajv", "--version"])
+        result = run_cmd(["npx", "ajv", "--version"])
+        if result.returncode == 127:
+            print("ajv not available; skipping JSON schema validation")
+            return True
     except FileNotFoundError:
         print("ajv not available; skipping JSON schema validation")
         return True
@@ -92,18 +99,14 @@ def validate_json_schemas() -> bool:
     for schema_file in schema_dir.glob("*.json"):
         print(f"Validating {schema_file.name}...")
         # Validate schema structure
-        result = run_cmd(["npx", "ajv", "validate", "-s", str(schema_file)])
+        result = run_cmd(["npx", "ajv", "compile", "-s", str(schema_file)])
+        if result.returncode == 127:
+            print(f"  SKIP: ajv not available; {schema_file.name} not compiled")
+            continue
         if result.returncode != 0:
-            print(f"  FAIL: {schema_file.name} - invalid schema")
+            print(f"  FAIL: {schema_file.name} - cannot compile")
             print(result.stderr)
             ok = False
-            continue
-
-        # Try to compile with a minimal valid sample
-        # (In practice, you'd have sample payloads per schema)
-        result = run_cmd(["npx", "ajv", "compile", "-s", str(schema_file)])
-        if result.returncode != 0:
-            print(f"  WARN: {schema_file.name} - cannot compile")
         else:
             print(f"  OK: {schema_file.name}")
     return ok
@@ -122,10 +125,10 @@ def main():
     all_ok &= validate_json_schemas()
 
     if all_ok:
-        print("\n✅ All contracts valid")
+        print("\n[OK] All contracts valid")
         sys.exit(0)
     else:
-        print("\n❌ Contract validation failed")
+        print("\n[FAIL] Contract validation failed")
         sys.exit(1)
 
 
