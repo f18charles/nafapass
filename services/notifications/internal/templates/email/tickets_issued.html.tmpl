@@ -1,0 +1,3 @@
+<p>Your tickets for order {{.order_id}} are ready.</p>
+<ul>{{range .tickets}}<li>{{.code}}</li>{{end}}</ul>
+{{if .link}}<p><a href="{{.link}}">View tickets</a></p>{{end}}
