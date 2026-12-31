@@ -22,6 +22,7 @@ use crate::error::AppError;
 use crate::state::AppState;
 use crate::telemetry::{request_middleware, RequestId};
 use crate::transport::auth::TokenKind;
+use crate::transport::rpc::{self, CapacityCheckRequest};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -38,6 +39,11 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/booking/checkout", post(checkout_handler))
         .route("/api/v1/booking/orders/{order_id}", get(get_order_handler))
+        .route("/internal/rpc/capacity-check", post(capacity_rpc_handler))
+        .route(
+            "/api/v1/booking/internal/rpc/capacity-check",
+            post(capacity_rpc_handler),
+        )
         .layer(middleware::from_fn(request_middleware))
         .with_state(state)
 }
@@ -336,6 +342,26 @@ async fn release_hold_handler(
                 .into_envelope(&request_id.0)
                 .into_response()
         }
+    }
+}
+
+async fn capacity_rpc_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    body: Result<Json<CapacityCheckRequest>, JsonRejection>,
+) -> Response {
+    let Json(request) = match body {
+        Ok(body) => body,
+        Err(rejection) => {
+            return AppError::with_code("booking.invalid_request")
+                .validation(rejection.body_text())
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+    match rpc::check_capacity(&state, request).await {
+        Ok(response) => (StatusCode::OK, Json(response)).into_response(),
+        Err(error) => error.into_envelope(&request_id.0).into_response(),
     }
 }
 
