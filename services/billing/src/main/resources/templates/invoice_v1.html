@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Invoice {{invoice_number}}</title>
+</head>
+<body>
+  <h1>Invoice {{invoice_number}}</h1>
+  <dl>
+    <dt>Order</dt><dd>{{order_id}}</dd>
+    <dt>Event</dt><dd>{{event_id}}</dd>
+    <dt>Amount</dt><dd>{{total_cents}} {{currency_code}}</dd>
+    <dt>Status</dt><dd>{{status}}</dd>
+    <dt>Created</dt><dd>{{created_at}}</dd>
+  </dl>
+</body>
+</html>

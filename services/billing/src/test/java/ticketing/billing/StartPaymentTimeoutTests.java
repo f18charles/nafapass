@@ -1,0 +1,70 @@
+package ticketing.billing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import ticketing.billing.adapter.persistence.InvoiceRepository;
+import ticketing.billing.adapter.persistence.PaymentRepository;
+import ticketing.billing.adapter.provider.PaymentProvider;
+import ticketing.billing.adapter.provider.PaymentProviderRegistry;
+import ticketing.billing.adapter.provider.ProviderException;
+import ticketing.billing.app.IdempotencyGuard;
+import ticketing.billing.app.PaymentResponse;
+import ticketing.billing.app.StartPayment;
+import ticketing.billing.app.StartPaymentRequest;
+import ticketing.billing.config.BillingProperties;
+import ticketing.billing.domain.Invoice;
+import ticketing.billing.domain.Payment;
+import ticketing.billing.domain.PaymentStatus;
+import ticketing.billing.web.MetricsRecorder;
+import tools.jackson.databind.ObjectMapper;
+
+class StartPaymentTimeoutTests {
+    @Test
+    void providerTimeoutKeepsPaymentPendingAndDoesNotChargeAgain() {
+        InvoiceRepository invoices = mock(InvoiceRepository.class);
+        PaymentRepository payments = mock(PaymentRepository.class);
+        PaymentProviderRegistry registry = mock(PaymentProviderRegistry.class);
+        IdempotencyGuard idempotency = mock(IdempotencyGuard.class);
+        MetricsRecorder metrics = mock(MetricsRecorder.class);
+        PaymentProvider provider = mock(PaymentProvider.class);
+
+        UUID orderId = UUID.randomUUID();
+        Invoice invoice = Invoice.create(
+            "INV-000001", orderId, UUID.randomUUID(), 10000, "KES", false,
+            ticketing.billing.domain.InvoiceStatus.open, "invoice_v1", "{}", Instant.now()
+        );
+        when(invoices.findByOrderId(orderId)).thenReturn(Optional.of(invoice));
+        when(idempotency.claim(anyString(), anyString(), any(), any())).thenReturn(Optional.empty());
+        when(registry.require("fake")).thenReturn(provider);
+        when(provider.initiatePayment(10000, "KES", null, "http://callback"))
+            .thenThrow(new ProviderException("timeout"));
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BillingProperties properties = new BillingProperties();
+        properties.setCallbackUrl("http://callback");
+        StartPayment service = new StartPayment(
+            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper()
+        );
+        StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
+        PaymentResponse response = service.start(request, "key-1", Instant.now());
+
+        assertThat(response.status()).isEqualTo(PaymentStatus.pending.name());
+        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
+        verify(payments, org.mockito.Mockito.times(1)).save(captor.capture());
+        assertThat(captor.getValue().getProviderRef()).isNull();
+        verify(provider, org.mockito.Mockito.times(1)).initiatePayment(org.mockito.ArgumentMatchers.anyLong(), anyString(), any(), anyString());
+        verify(idempotency).store(anyString(), org.mockito.ArgumentMatchers.eq(202), any());
+        verify(provider, never()).queryPayment(anyString());
+    }
+}
