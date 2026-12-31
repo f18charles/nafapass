@@ -2,7 +2,8 @@
 
 A ticketing platform where organisers publish events, customers book free or paid tickets and receive a QR code, and gate staff check each ticket in exactly once. The platform collects payments, pays organisers after the event and refunds buyers if it is cancelled.
 
-**Status:** M5 Billing implemented alongside Identity, Booking, Events, and Ticketing. This is a learning project built to production-grade standards.
+**Status:** Backend services through M6 Notifications, plus contract tests, E2E flows,
+and load/concurrency tests. This is a learning project built to production-grade standards.
 
 ## Who uses it
 
