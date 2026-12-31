@@ -19,11 +19,21 @@ public class BillingEventsConsumer {
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
     private final CreateInvoice createInvoice;
+    private final CancelEventFunds cancelEventFunds;
+    private final SettlePayout settlePayout;
 
-    public BillingEventsConsumer(JdbcTemplate jdbc, ObjectMapper objectMapper, CreateInvoice createInvoice) {
+    public BillingEventsConsumer(
+        JdbcTemplate jdbc,
+        ObjectMapper objectMapper,
+        CreateInvoice createInvoice,
+        CancelEventFunds cancelEventFunds,
+        SettlePayout settlePayout
+    ) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.createInvoice = createInvoice;
+        this.cancelEventFunds = cancelEventFunds;
+        this.settlePayout = settlePayout;
     }
 
     @RabbitListener(queues = RabbitConfig.QUEUE, autoStartup = "${billing.consumer-enabled:true}")
@@ -51,8 +61,8 @@ public class BillingEventsConsumer {
         JsonNode data = envelope.path("data");
         String requestId = envelope.hasNonNull("request_id") ? envelope.path("request_id").asText() : null;
         Instant now = Instant.now();
-        if ("order.created".equals(eventType)) {
-            createInvoice.handleOrderCreated(
+        switch (eventType) {
+            case "order.created" -> createInvoice.handleOrderCreated(
                 UUID.fromString(data.path("order_id").asText()),
                 UUID.fromString(data.path("event_id").asText()),
                 data.path("total_cents").asLong(),
@@ -61,8 +71,29 @@ public class BillingEventsConsumer {
                 requestId,
                 now
             );
-        } else {
-            log.warn("unhandled billing event type={}", eventType);
+            case "order.rejected" -> cancelEventFunds.handleOrderRejected(
+                UUID.fromString(data.path("order_id").asText()),
+                data.path("reason").asText(),
+                requestId,
+                now
+            );
+            case "event.cancelled" -> {
+                boolean settled = cancelEventFunds.handleEventCancelled(
+                    UUID.fromString(data.path("event_id").asText()),
+                    data.path("reason").asText(),
+                    requestId,
+                    now
+                );
+                if (!settled) {
+                    log.warn("event cancellation blocked after payout event_id={}", data.path("event_id").asText());
+                }
+            }
+            case "event.completed" -> settlePayout.handleEventCompleted(
+                UUID.fromString(data.path("event_id").asText()),
+                requestId,
+                now
+            );
+            default -> log.warn("unhandled billing event type={}", eventType);
         }
     }
 }

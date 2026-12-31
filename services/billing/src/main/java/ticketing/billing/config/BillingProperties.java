@@ -26,6 +26,7 @@ public class BillingProperties {
     private long platformFeeBps = 1_000;
     private int refundMaxAttempts = 3;
     private Duration refundRetryBaseDelay = Duration.ofMinutes(1);
+    private long refundRetryPollMs = 5000;
 
     public String getIssuer() { return issuer; }
     public void setIssuer(String issuer) { this.issuer = issuer; }
@@ -69,4 +70,6 @@ public class BillingProperties {
     public void setRefundMaxAttempts(int refundMaxAttempts) { this.refundMaxAttempts = refundMaxAttempts; }
     public Duration getRefundRetryBaseDelay() { return refundRetryBaseDelay; }
     public void setRefundRetryBaseDelay(Duration refundRetryBaseDelay) { this.refundRetryBaseDelay = refundRetryBaseDelay; }
+    public long getRefundRetryPollMs() { return refundRetryPollMs; }
+    public void setRefundRetryPollMs(long refundRetryPollMs) { this.refundRetryPollMs = refundRetryPollMs; }
 }
