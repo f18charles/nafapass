@@ -1,3 +1,4 @@
+use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
@@ -8,14 +9,19 @@ use axum::{Extension, Json, Router};
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
+use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::adapters::{broker, postgres, redis_holds};
+use crate::app::checkout::{self, CheckoutInput, CheckoutOutcome, GuestDetails, OrderResponse};
 use crate::app::place_hold::{self, PlaceHoldInput};
 use crate::domain::hold::HoldItemRequest;
+use crate::domain::order::OrderStatus;
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::telemetry::{request_middleware, RequestId};
+use crate::transport::auth::TokenKind;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -30,6 +36,8 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/booking/holds/{hold_token}",
             delete(release_hold_handler),
         )
+        .route("/api/v1/booking/checkout", post(checkout_handler))
+        .route("/api/v1/booking/orders/{order_id}", get(get_order_handler))
         .layer(middleware::from_fn(request_middleware))
         .with_state(state)
 }
@@ -105,6 +113,212 @@ async fn place_hold_handler(
             .collect(),
     };
     (StatusCode::CREATED, Json(response)).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct CheckoutRequest {
+    hold_token: String,
+    guest: Option<GuestRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GuestRequest {
+    national_id: Option<String>,
+    email: Option<String>,
+    phone: Option<String>,
+}
+
+async fn checkout_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let auth = match state.auth.authenticate(&headers).await {
+        Ok(auth) => auth,
+        Err(error) => return error.into_envelope(&request_id.0).into_response(),
+    };
+
+    let idempotency_key = match headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(key) => key.to_string(),
+        None => {
+            return AppError::with_code("booking.idempotency_key_required")
+                .validation("Idempotency-Key header is required")
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+
+    let request: CheckoutRequest = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => {
+            return AppError::with_code("booking.invalid_request")
+                .validation(error.to_string())
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+
+    let guest = request.guest.map(|guest| GuestDetails {
+        national_id: guest.national_id.filter(|value| !value.trim().is_empty()),
+        email: guest.email.filter(|value| !value.trim().is_empty()),
+        phone: guest.phone.filter(|value| !value.trim().is_empty()),
+    });
+
+    if auth.kind == TokenKind::Guest {
+        if let (Some(token_phone), Some(guest_phone)) = (
+            auth.phone.clone(),
+            guest.as_ref().and_then(|value| value.phone.clone()),
+        ) {
+            if token_phone != guest_phone {
+                return AppError::with_code("booking.guest_phone_mismatch")
+                    .forbidden("guest token belongs to another phone")
+                    .into_envelope(&request_id.0)
+                    .into_response();
+            }
+        }
+    }
+    if let (Some(token_id), Some(guest_id)) = (
+        auth.national_id.clone(),
+        guest.as_ref().and_then(|value| value.national_id.clone()),
+    ) {
+        if token_id != guest_id {
+            return AppError::with_code("booking.guest_id_mismatch")
+                .forbidden("guest token belongs to another identity")
+                .into_envelope(&request_id.0)
+                .into_response();
+        }
+    }
+
+    let caller_phone = if auth.phone().is_empty() {
+        guest
+            .as_ref()
+            .and_then(|value| value.phone.clone())
+            .unwrap_or_default()
+    } else {
+        auth.phone().to_string()
+    };
+    let caller_id = guest
+        .as_ref()
+        .and_then(|value| value.national_id.clone())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| auth.id_number().to_string());
+
+    let request_hash = Sha256::digest(&body).to_vec();
+    let request_uuid = Uuid::parse_str(&request_id.0).ok();
+    let outcome = match checkout::checkout(
+        &state,
+        CheckoutInput {
+            hold_token: request.hold_token,
+            guest,
+            idempotency_key,
+            request_hash,
+            request_id: request_uuid,
+            caller_phone,
+            caller_id,
+        },
+    )
+    .await
+    {
+        Ok(outcome) => outcome,
+        Err(error) => return error.into_envelope(&request_id.0).into_response(),
+    };
+
+    match outcome {
+        CheckoutOutcome::Created(order) => (StatusCode::CREATED, Json(order)).into_response(),
+        CheckoutOutcome::Replayed { status, body } => {
+            let code = StatusCode::from_u16(status as u16).unwrap_or(StatusCode::CREATED);
+            (code, Json(body)).into_response()
+        }
+    }
+}
+
+#[derive(Debug, FromRow)]
+struct OrderDbRow {
+    id: Uuid,
+    status: String,
+    total_cents: i64,
+    currency_code: String,
+}
+
+#[derive(Debug, FromRow)]
+struct OrderItemDbRow {
+    ticket_type_id: Uuid,
+    quantity: i32,
+    unit_price_cents: i64,
+}
+
+async fn get_order_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(order_id): Path<Uuid>,
+) -> Response {
+    let order = sqlx::query_as::<_, OrderDbRow>(
+        "SELECT id, status, total_cents, currency_code FROM orders WHERE id = $1",
+    )
+    .bind(order_id)
+    .fetch_optional(&state.pool)
+    .await;
+    let order = match order {
+        Ok(Some(order)) => order,
+        Ok(None) => {
+            return AppError::with_code("booking.order_not_found")
+                .not_found("order not found")
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+        Err(error) => {
+            tracing::error!(error = %error, "failed to read order");
+            return crate::error::CodedError::internal("database error")
+                .into_envelope(&request_id.0)
+                .into_response();
+        }
+    };
+    let status = match OrderStatus::parse(&order.status) {
+        Some(status) => status,
+        None => {
+            return crate::error::CodedError::internal("stored order status is invalid")
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+    let items = match sqlx::query_as::<_, OrderItemDbRow>(
+        "SELECT ticket_type_id, quantity, unit_price_cents \
+         FROM order_items WHERE order_id = $1 ORDER BY ticket_type_id",
+    )
+    .bind(order_id)
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(items) => items,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to read order items");
+            return crate::error::CodedError::internal("database error")
+                .into_envelope(&request_id.0)
+                .into_response();
+        }
+    };
+
+    let response = OrderResponse {
+        id: order.id,
+        status,
+        total_cents: order.total_cents,
+        currency_code: order.currency_code,
+        items: items
+            .into_iter()
+            .map(|item| crate::app::checkout::OrderItemResponse {
+                ticket_type_id: item.ticket_type_id,
+                quantity: item.quantity,
+                unit_price_cents: item.unit_price_cents,
+            })
+            .collect(),
+    };
+    (StatusCode::OK, Json(response)).into_response()
 }
 
 async fn release_hold_handler(

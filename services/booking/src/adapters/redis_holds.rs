@@ -7,6 +7,8 @@ use crate::domain::hold::{StoredHold, StoredHoldItem};
 
 const HOLD_LUA: &str = include_str!("lua/hold.lua");
 const RELEASE_LUA: &str = include_str!("lua/release.lua");
+const CLAIM_LUA: &str = include_str!("lua/claim.lua");
+const UNCLAIM_LUA: &str = include_str!("lua/unclaim.lua");
 const EXPIRES_ZSET: &str = "booking:holds:expires";
 const HOLD_PREFIX: &str = "booking:hold:";
 const TT_PREFIX: &str = "booking:tt:";
@@ -140,6 +142,80 @@ pub async fn get_hold(conn: &mut ConnectionManager, token: &str) -> Result<Optio
         expires_at,
         items,
     }))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClaimOutcome {
+    Claimed(StoredHold),
+    NotFound,
+    Expired,
+    AlreadyClaimed,
+    OwnerMismatch,
+}
+
+pub async fn claim_hold(
+    conn: &mut ConnectionManager,
+    token: &str,
+    now: i64,
+    caller_phone: &str,
+    caller_id: &str,
+    order_id: Uuid,
+) -> Result<ClaimOutcome> {
+    let hold_key = format!("{HOLD_PREFIX}{token}");
+    let script = redis::Script::new(CLAIM_LUA);
+    let mut invocation = script.prepare_invoke();
+    invocation
+        .key(&hold_key)
+        .arg(now)
+        .arg(token)
+        .arg(caller_phone)
+        .arg(caller_id)
+        .arg(order_id.to_string());
+    let result: Vec<String> = invocation
+        .invoke_async(conn)
+        .await
+        .context("invoke claim.lua")?;
+    match result.first().map(String::as_str) {
+        Some("ok") => {
+            let event_id = Uuid::parse_str(result.get(1).context("missing event_id")?)?;
+            let phone = result.get(2).cloned().unwrap_or_default();
+            let id_number = result.get(3).cloned().unwrap_or_default();
+            let expires_at = result
+                .get(4)
+                .context("missing expires_at")?
+                .parse::<i64>()?;
+            let items: Vec<StoredHoldItem> =
+                serde_json::from_str(result.get(5).context("missing items")?)?;
+            Ok(ClaimOutcome::Claimed(StoredHold {
+                event_id,
+                phone,
+                id_number,
+                expires_at,
+                items,
+            }))
+        }
+        Some("not_found") => Ok(ClaimOutcome::NotFound),
+        Some("expired") => Ok(ClaimOutcome::Expired),
+        Some("already_claimed") => Ok(ClaimOutcome::AlreadyClaimed),
+        Some("owner_mismatch") => Ok(ClaimOutcome::OwnerMismatch),
+        other => anyhow::bail!("unexpected claim.lua result: {other:?}"),
+    }
+}
+
+pub async fn unclaim_hold(
+    conn: &mut ConnectionManager,
+    token: &str,
+    order_id: Uuid,
+) -> Result<bool> {
+    let hold_key = format!("{HOLD_PREFIX}{token}");
+    let script = redis::Script::new(UNCLAIM_LUA);
+    let mut invocation = script.prepare_invoke();
+    invocation.key(&hold_key).arg(order_id.to_string());
+    let result: Vec<String> = invocation
+        .invoke_async(conn)
+        .await
+        .context("invoke unclaim.lua")?;
+    Ok(result.first().map(String::as_str) == Some("1"))
 }
 
 pub fn shared(conn: ConnectionManager) -> Arc<tokio::sync::Mutex<ConnectionManager>> {

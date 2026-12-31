@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
+use serde_json::Value;
 use sqlx::migrate::Migrator;
 use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::types::Json;
 use std::time::Duration;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
@@ -33,5 +35,20 @@ pub async fn ping(pool: &PgPool) -> Result<()> {
         .fetch_one(pool)
         .await
         .context("ping PostgreSQL")?;
+    Ok(())
+}
+
+pub async fn insert_outbox(
+    conn: &mut sqlx::PgConnection,
+    routing_key: &str,
+    payload: &Value,
+    headers: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO outbox (routing_key, payload, headers) VALUES ($1, $2, $3)")
+        .bind(routing_key)
+        .bind(Json(payload.clone()))
+        .bind(Json(headers.clone()))
+        .execute(conn)
+        .await?;
     Ok(())
 }
