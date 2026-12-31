@@ -2,8 +2,12 @@ syntax = "proto3";
 
 package nafapass.identity;
 
+// Canonical message contract for Events -> Identity verification checks.
+// Local transport adapter: proto3-JSON over HTTP on the Identity service at
+// POST /internal/rpc/verify-staff and POST /internal/rpc/check-organiser-approval.
 service IdentityRpc {
   rpc VerifyStaff (StaffVerificationRequest) returns (StaffVerificationResponse);
+  rpc CheckOrganiserApproval (OrganiserApprovalRequest) returns (OrganiserApprovalResponse);
 }
 
 message StaffVerificationRequest {
@@ -14,6 +18,17 @@ message StaffVerificationRequest {
 
 message StaffVerificationResponse {
   bool verified = 1;
+  bool active_member = 2;
+  string role = 3;
+}
+
+message OrganiserApprovalRequest {
+  string org_id = 1;
+  string request_id = 2;
+}
+
+message OrganiserApprovalResponse {
+  bool approved = 1;
   bool active_member = 2;
   string role = 3;
 }

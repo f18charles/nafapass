@@ -46,12 +46,19 @@ Protobuf 3 definitions. Conventions:
 | `verification.proto` | Events → Identity | Organiser/staff verification checks. |
 | `deposit.proto` | Events → Billing | Deposit clearance check before publishing. |
 
-### Capacity RPC transport adapter
+### RPC transport adapters (M3)
 
-`capacity.proto` is the canonical message contract for Events → Booking capacity checks.
-Until gRPC transport is added, Booking exposes the same messages as proto3-JSON over HTTP at
-`POST /internal/rpc/capacity-check`. Events clients use this HTTP adapter. Field names and
-semantics must match the Protobuf definition.
+Protobuf files remain the canonical message contracts. Until gRPC transport is added:
+
+- `capacity.proto`: Booking exposes proto3-JSON over HTTP at
+  `POST /internal/rpc/capacity-check`.
+- `verification.proto`: Identity exposes proto3-JSON over HTTP at
+  `POST /internal/rpc/verify-staff` and `POST /internal/rpc/check-organiser-approval`.
+- `deposit.proto`: Billing exposes proto3-JSON over HTTP at
+  `POST /internal/rpc/check-deposit-cleared`.
+
+Events clients use these HTTP adapters. Field names and semantics must match the Protobuf
+definitions.
 
 ## 3. Asynchronous event schemas (`contracts/events/`)
 
