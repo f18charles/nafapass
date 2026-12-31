@@ -27,3 +27,4 @@ This folder records the key design decisions for this project. A changed decisio
 | 021 | [Shared service platform conventions](021-shared-service-platform-conventions.md) | Accepted |
 | 022 | [CI pipelines with change detection and Python CI scripts](022-ci-pipelines-change-detection.md) | Accepted |
 | 023 | [Python fake payment provider and load testing harness](023-fake-payment-provider-and-load-tests.md) | Accepted |
+| 024 | [Platform cut of 10% on successful events](024-platform-cut-ten-percent.md) | Accepted |

@@ -178,7 +178,7 @@ paths:
                 $ref: '#/components/schemas/Deposit'
   /payouts/{payout_id}/approve:
     post:
-      summary: Admin-approved payout after event completion; gross less refunds and fee.
+      summary: Admin-approved payout after event completion; gross less refunds and 10% platform fee (ADR 024). Organiser bears the fee.
       operationId: approvePayout
       parameters:
         - name: payout_id

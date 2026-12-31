@@ -164,7 +164,7 @@ Owns `invoices`, `payments`, `refunds`, `payouts`, `deposits`.
 **Deposit rule (accepted, ADR 015)**
 
 - Before publishing a paid event, the organiser pays a refundable deposit: 5% of expected gross at capacity, minimum KES 2,000 (200,000 cents).
-- Successful event: the deposit is returned with the payout.
+- Successful event: the deposit is returned with the payout. The payout is gross ticket sales less refunds and a 10% platform fee. The organiser bears the fee (ADR 024).
 - Cancelled event: buyers are refunded in full and the payout is cancelled. The deposit pays actual transaction costs (payment, refund, and notification fees) and a flat cancellation fee of KES 5,000 (500,000 cents); the remainder is returned.
 - If costs exceed the deposit, the organiser owes the difference, invoiced by Billing and payable within 14 days, and cannot publish again until it is paid.
 - Free events need no deposit. Paid ticket prices must be at least KES 100 (10,000 cents).
@@ -180,7 +180,7 @@ services/billing/
       Invoice.java             immutable snapshot and number
       Payment.java             pending, succeeded, failed
       Refund.java              refund states
-      Payout.java              gross, refunds, fee, net
+      Payout.java              gross, refunds, 10% fee, net
       Deposit.java             due, held, returned, applied
     app/
       CreateInvoice.java       from order.created
