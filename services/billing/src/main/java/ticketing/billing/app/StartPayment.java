@@ -33,6 +33,7 @@ public class StartPayment {
     private final BillingProperties properties;
     private final MetricsRecorder metrics;
     private final ObjectMapper objectMapper;
+    private final HandleCallback handleCallback;
 
     public StartPayment(
         InvoiceRepository invoices,
@@ -41,7 +42,8 @@ public class StartPayment {
         IdempotencyGuard idempotency,
         BillingProperties properties,
         MetricsRecorder metrics,
-        ObjectMapper objectMapper
+        ObjectMapper objectMapper,
+        HandleCallback handleCallback
     ) {
         this.invoices = invoices;
         this.payments = payments;
@@ -50,6 +52,7 @@ public class StartPayment {
         this.properties = properties;
         this.metrics = metrics;
         this.objectMapper = objectMapper;
+        this.handleCallback = handleCallback;
     }
 
     @Transactional
@@ -93,6 +96,7 @@ public class StartPayment {
             );
             payment.setProviderRef(providerPayment.providerRef(), now);
             payments.save(payment);
+            handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
         } catch (RuntimeException e) {
             log.warn("provider initiation did not complete; keeping payment pending payment_id={}", payment.getId());
         }
