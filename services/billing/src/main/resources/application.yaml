@@ -1,0 +1,51 @@
+server:
+  port: ${BILLING_HTTP_PORT:8083}
+
+spring:
+  application:
+    name: billing
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/nafapass?currentSchema=billing}
+    username: ${DATABASE_USER:billing_user}
+    password: ${DATABASE_PASSWORD:billing_user_pw}
+    hikari:
+      maximum-pool-size: 8
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: billing
+  flyway:
+    enabled: true
+    locations: filesystem:${MIGRATIONS_DIR:migrations}
+    schemas: billing
+    default-schema: billing
+  rabbitmq:
+    addresses: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/%2f}
+  main:
+    banner-mode: off
+
+billing:
+  issuer: ${AUTH_ISSUER:nafapass-identity}
+  auth-jwks-url: ${AUTH_JWKS_URL:}
+  auth-jwt-hmac-secret: ${AUTH_JWT_HMAC_SECRET:}
+  auth-disabled: ${AUTH_DISABLED:false}
+  rabbitmq-url: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/%2f}
+  rabbitmq-exchange: ${RABBITMQ_EXCHANGE:.events}
+  outbox-poll-ms: ${OUTBOX_POLL_MS:500}
+  consumer-enabled: ${BILLING_CONSUMER_ENABLED:true}
+  reconcile-delay: ${RECONCILE_DELAY:PT30S}
+  reconcile-min-age: ${RECONCILE_MIN_AGE:PT30S}
+  fake-provider-base-url: ${FAKE_PROVIDER_URL:http://localhost:8091}
+  fake-provider-webhook-secret: ${FAKE_PROVIDER_WEBHOOK_SECRET:}
+  callback-url: ${BILLING_CALLBACK_URL:http://localhost:8083/api/v1/billing/callbacks/fake}
+  provider-timeout: ${PROVIDER_TIMEOUT:PT5S}
+  deposit-min-cents: ${DEPOSIT_MIN_CENTS:200000}
+  deposit-rate-bps: ${DEPOSIT_RATE_BPS:500}
+  cancellation-fee-cents: ${CANCELLATION_FEE_CENTS:500000}
+  min-ticket-price-cents: ${MIN_TICKET_PRICE_CENTS:10000}
+  platform-fee-bps: ${PLATFORM_FEE_BPS:1000}
+  refund-max-attempts: ${REFUND_MAX_ATTEMPTS:3}
+  refund-retry-base-delay: ${REFUND_RETRY_BASE_DELAY:PT1M}
