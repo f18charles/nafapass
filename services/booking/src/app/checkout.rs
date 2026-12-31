@@ -196,6 +196,11 @@ pub async fn checkout(
         return Err(CodedError::internal("database error"));
     }
 
+    if is_free {
+        if let Err(error) = redis_holds::release_hold(&mut redis, &input.hold_token).await {
+            tracing::warn!(error = %error, "failed to release hold after free order fulfilment");
+        }
+    }
     counter!("domain_order_total", "entity" => "order", "action" => "created").increment(1);
     Ok(CheckoutOutcome::Created(order))
 }
@@ -215,13 +220,15 @@ async fn persist_order(
     currency_code: &str,
     idempotency_expires_at: chrono::DateTime<Utc>,
 ) -> Result<OrderResponse, CodedError> {
+    let initial_status = if is_free { "paid" } else { "pending" };
     sqlx::query(
         "INSERT INTO orders (id, event_id, status, total_cents, currency_code, hold_token, \
          holder_phone, holder_id, guest_email, idempotency_key, expires_at) \
-         VALUES ($1, $2, 'pending', $3, $4, $5, $6, $7, $8, $9, $10)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(order_id)
     .bind(hold.event_id)
+    .bind(initial_status)
     .bind(total_cents)
     .bind(currency_code)
     .bind(&input.hold_token)
@@ -256,37 +263,94 @@ async fn persist_order(
 
     let order = OrderResponse {
         id: order_id,
-        status: OrderStatus::Pending,
+        status: if is_free {
+            OrderStatus::Paid
+        } else {
+            OrderStatus::Pending
+        },
         total_cents,
         currency_code: currency_code.to_string(),
         items,
     };
 
-    let envelope = EventEnvelope::new(
-        "order.created",
-        order_id.to_string(),
-        Some(aggregate_version),
-        input.request_id,
-        json!({
-            "order_id": order_id,
-            "event_id": hold.event_id,
-            "total_cents": total_cents,
-            "currency_code": currency_code,
-            "is_free": is_free,
-        }),
-    );
     let headers = json!({ "request_id": input.request_id.map(|id| id.to_string()) });
-    postgres::insert_outbox(
-        tx,
-        "order.created",
-        &serde_json::to_value(&envelope).map_err(|error| {
-            tracing::error!(error = %error, "failed to serialize order.created");
-            CodedError::internal("serialization error")
-        })?,
-        &headers,
-    )
-    .await
-    .map_err(internal)?;
+    if is_free {
+        for item in &order.items {
+            let updated: Option<Uuid> = sqlx::query_scalar(
+                "UPDATE inventory \
+                 SET sold = sold + $1, version = version + 1, updated_at = now() \
+                 WHERE ticket_type_id = $2 AND sold + $1 <= capacity \
+                 RETURNING ticket_type_id",
+            )
+            .bind(item.quantity)
+            .bind(item.ticket_type_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(internal)?;
+            if updated.is_none() {
+                return Err(AppError::with_code("booking.sold_out")
+                    .conflict("tickets are no longer available"));
+            }
+        }
+        let item_values: Vec<Value> = order
+            .items
+            .iter()
+            .map(|item| {
+                json!({
+                    "ticket_type_id": item.ticket_type_id,
+                    "quantity": item.quantity
+                })
+            })
+            .collect();
+        let envelope = EventEnvelope::new(
+            "order.paid",
+            order_id.to_string(),
+            Some(aggregate_version),
+            input.request_id,
+            json!({
+                "order_id": order_id,
+                "event_id": hold.event_id,
+                "items": item_values,
+            }),
+        );
+        postgres::insert_outbox(
+            tx,
+            "order.paid",
+            &serde_json::to_value(&envelope).map_err(|error| {
+                tracing::error!(error = %error, "failed to serialize order.paid");
+                CodedError::internal("serialization error")
+            })?,
+            &headers,
+        )
+        .await
+        .map_err(internal)?;
+        counter!("domain_order_total", "entity" => "order", "action" => "paid").increment(1);
+    } else {
+        let envelope = EventEnvelope::new(
+            "order.created",
+            order_id.to_string(),
+            Some(aggregate_version),
+            input.request_id,
+            json!({
+                "order_id": order_id,
+                "event_id": hold.event_id,
+                "total_cents": total_cents,
+                "currency_code": currency_code,
+                "is_free": is_free,
+            }),
+        );
+        postgres::insert_outbox(
+            tx,
+            "order.created",
+            &serde_json::to_value(&envelope).map_err(|error| {
+                tracing::error!(error = %error, "failed to serialize order.created");
+                CodedError::internal("serialization error")
+            })?,
+            &headers,
+        )
+        .await
+        .map_err(internal)?;
+    }
 
     let response_body = serde_json::to_value(&order).map_err(|error| {
         tracing::error!(error = %error, "failed to serialize order response");

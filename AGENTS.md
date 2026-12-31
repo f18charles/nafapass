@@ -4,7 +4,7 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M2, Booking core with no overselling. Update this section at each milestone.
+M3, first thin path: publish, book free, issue, check in. Update this section at each milestone.
 
 ## Read before changing anything
 - `docs/adr/`: accepted decisions. Do not contradict one. Propose a new ADR instead.
@@ -55,4 +55,25 @@ cargo fmt --check
 cargo run
 ```
 
+Ticketing service (`services/ticketing/`):
+
+```bash
+cargo build
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
+cargo fmt --check
+cargo run
+```
+
+Events service (`services/events/`):
+
+```bash
+go test ./...
+go vet ./...
+gofmt -l .
+go run ./cmd/server
+```
+
 Integration tests expect PostgreSQL, Redis, and RabbitMQ on localhost.
+Events tests need PostgreSQL and RabbitMQ; Ticketing tests need PostgreSQL and RabbitMQ;
+Booking tests need PostgreSQL, Redis, and RabbitMQ.
