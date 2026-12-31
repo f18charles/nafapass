@@ -49,3 +49,4 @@ billing:
   platform-fee-bps: ${PLATFORM_FEE_BPS:1000}
   refund-max-attempts: ${REFUND_MAX_ATTEMPTS:3}
   refund-retry-base-delay: ${REFUND_RETRY_BASE_DELAY:PT1M}
+  refund-retry-poll-ms: ${REFUND_RETRY_POLL_MS:5000}
