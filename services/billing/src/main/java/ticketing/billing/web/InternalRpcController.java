@@ -15,7 +15,7 @@ public class InternalRpcController {
         this.deposits = deposits;
     }
 
-    @PostMapping({"/internal/rpc/check-deposit-cleared", "/api/v1/billing/internal/rpc/check-deposit-cleared"})
+    @PostMapping("/internal/rpc/check-deposit-cleared")
     public DepositCheckResponse checkDepositCleared(@RequestBody DepositCheckRequest request) {
         UUID eventId;
         try {

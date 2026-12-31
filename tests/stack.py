@@ -87,7 +87,7 @@ class Stack:
               FOR r IN
                 SELECT schemaname, tablename FROM pg_tables
                 WHERE schemaname IN ('identity','events','booking','billing','ticketing','notifications')
-                  AND tablename NOT IN ('schema_migrations','flyway_schema_history')
+                  AND tablename NOT IN ('schema_migrations','flyway_schema_history','_sqlx_migrations')
               LOOP
                 EXECUTE format('TRUNCATE TABLE %I.%I RESTART IDENTITY CASCADE', r.schemaname, r.tablename);
               END LOOP;
@@ -251,6 +251,7 @@ class Stack:
                 "MIGRATIONS_DIR": "migrations",
                 "FAKE_PROVIDER_URL": "http://127.0.0.1:8091",
                 "FAKE_PROVIDER_WEBHOOK_SECRET": "fake-secret",
+                "BILLING_INVOICE_LINK_HMAC_SECRET": "test-invoice-link-secret",
                 "BILLING_CALLBACK_URL": "http://127.0.0.1:8083/api/v1/billing/callbacks/fake",
                 "RECONCILE_DELAY": "PT1S",
                 "RECONCILE_MIN_AGE": "PT1S",
@@ -285,6 +286,7 @@ class Stack:
                 "RABBITMQ_BOOKING_QUEUE": "booking.inbox",
                 "RABBITMQ_CONSUMER_TAG": "booking-e2e",
                 "EXPIRY_POLL_MS": "500",
+                "HOLDER_ID_ENCRYPTION_KEY": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             }
         )
         return env

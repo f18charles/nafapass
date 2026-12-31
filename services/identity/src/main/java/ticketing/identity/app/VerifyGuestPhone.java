@@ -66,10 +66,31 @@ public class VerifyGuestPhone {
         metrics.incrementDomain("otp", "requested");
     }
 
-    public TokenService.IssuedToken verifyOtp(String rawPhone, String code) {
+    public TokenService.IssuedToken verifyOtp(
+        String rawPhone,
+        String code,
+        String rawNationalId,
+        String rawPassportNumber
+    ) {
         String phone = requirePhone(rawPhone);
+        String nationalId = normalizeId(rawNationalId);
+        String passportNumber = normalizeId(rawPassportNumber);
+        if (nationalId == null && passportNumber == null) {
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "identity.invalid_request",
+                "national_id or passport_number is required"
+            );
+        }
         consumeOtp(phone, code);
-        return tokens.issueGuest(phone, Instant.now(), "");
+        return tokens.issueGuest(phone, nationalId, passportNumber, Instant.now());
+    }
+
+    private static String normalizeId(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value.trim();
     }
 
     public String normalizeOrThrow(String rawPhone) {

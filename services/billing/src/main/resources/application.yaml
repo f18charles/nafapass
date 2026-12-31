@@ -32,6 +32,7 @@ billing:
   auth-jwks-url: ${AUTH_JWKS_URL:}
   auth-jwt-hmac-secret: ${AUTH_JWT_HMAC_SECRET:}
   auth-disabled: ${AUTH_DISABLED:false}
+  invoice-link-hmac-secret: ${BILLING_INVOICE_LINK_HMAC_SECRET:}
   rabbitmq-url: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/%2f}
   rabbitmq-exchange: ${RABBITMQ_EXCHANGE:.events}
   outbox-poll-ms: ${OUTBOX_POLL_MS:500}

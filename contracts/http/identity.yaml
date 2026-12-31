@@ -165,7 +165,7 @@ paths:
                 $ref: '#/components/schemas/Error'
   /guest/verify:
     post:
-      summary: Check the one-time code and issue a guest token bound to the phone.
+      summary: Check the one-time code and issue a guest token bound to the phone and ID.
       operationId: verifyGuestPhone
       requestBody:
         required: true
@@ -174,10 +174,15 @@ paths:
             schema:
               type: object
               required: [phone, code]
+              description: Provide national_id or passport_number; it is bound to the guest token.
               properties:
                 phone:
                   type: string
                 code:
+                  type: string
+                national_id:
+                  type: string
+                passport_number:
                   type: string
       responses:
         '200':

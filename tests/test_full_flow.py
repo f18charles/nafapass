@@ -58,7 +58,7 @@ def test_paid_event_happy_path_to_payout_and_deposit_return(clean_stack) -> None
         order_id = order["id"]
         client.wait_invoice(order_id)
 
-        payment = client.start_payment(order_id, 10000)
+        payment = client.start_payment(order_id, 10000, guest_token)
         assert payment["status"] == "pending"
         client.wait_order_status(order_id, "paid")
         ticket_id, ticket_code = client.wait_ticket(order_id)
@@ -123,6 +123,7 @@ def test_paid_event_happy_path_to_payout_and_deposit_return(clean_stack) -> None
             "billing",
             "GET",
             f"/api/v1/billing/deposits?event_id={event['event_id']}",
+            token=setup["organiser"]["token"],
         )
         assert deposit.status == 200, deposit.text
         assert deposit.json["state"] == "returned"
@@ -167,7 +168,7 @@ def test_event_cancellation_refunds_voids_tickets_and_returns_deposit(clean_stac
         )
         order_a = purchase_a["order"]["id"]
         client.wait_invoice(order_a)
-        client.start_payment(order_a, 10000)
+        client.start_payment(order_a, 10000, buyer_a_token)
         client.wait_order_status(order_a, "paid")
         _, ticket_a_code = client.wait_ticket(order_a)
         client.wait_notification_sent("tickets_issued")
@@ -180,7 +181,7 @@ def test_event_cancellation_refunds_voids_tickets_and_returns_deposit(clean_stac
         order_b = purchase_b["order"]["id"]
         client.wait_invoice(order_b)
         client.configure_fake(mode="delayed", delay_ms=3000)
-        pending_b = client.start_payment(order_b, 10000)
+        pending_b = client.start_payment(order_b, 10000, buyer_b_token)
         assert pending_b["status"] == "pending"
 
         # Buyer C: unconverted hold must be released by cancellation.
@@ -225,7 +226,7 @@ def test_event_cancellation_refunds_voids_tickets_and_returns_deposit(clean_stac
             "/api/v1/booking/checkout",
             {
                 "hold_token": hold_c_token,
-                "guest": {"national_id": "ID-C", "email": "buyer-c@example.com"},
+                "guest": {"email": "buyer-c@example.com"},
             },
             token=buyer_c_token,
             headers={"Idempotency-Key": str(uuid.uuid4())},
@@ -272,6 +273,7 @@ def test_event_cancellation_refunds_voids_tickets_and_returns_deposit(clean_stac
             "billing",
             "GET",
             f"/api/v1/billing/deposits?event_id={event['event_id']}",
+            token=setup["organiser"]["token"],
         )
         assert deposit.status == 200, deposit.text
         assert deposit.json["state"] == "returned"

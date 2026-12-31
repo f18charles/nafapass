@@ -83,8 +83,10 @@ definitions.
   E.164-ish `+254...`) when verified, optional `admin: true` for platform admins.
   Absent `admin` means non-admin.
 - Guest token claims: `iss`, `sub` (canonical phone), `exp`, `iat`, `kind: "guest"`,
-  `phone` (canonical). Guest tokens never carry `org_id` or `sid` and bind to exactly
-  one canonical phone number.
+  `phone` (canonical), and `national_id` or `passport_number` supplied at guest
+  verification. Guest tokens never carry `org_id` or `sid` and bind to exactly one
+  canonical phone number plus one identity document. Identity document values are
+  sensitive: Booking stores encrypted values and a keyed hash for per-person limits.
 - Multi-organisation users: `POST /sign-in` accepts optional `org_id`. If present it
   must be an active membership. If absent, exactly one active membership is selected;
   zero or multiple active memberships leave `org_id` unset. Events requires `org_id`,
@@ -124,6 +126,21 @@ definitions.
   paid. Billing returns `200` for valid but rejected callbacks.
 - Repeated callbacks are idempotent. A callback for an unknown provider reference is
   stored and matched when the payment is saved.
+
+### Internal RPC exposure and Billing auth (M8 hardening)
+
+- Internal RPC JSON adapters are root paths only (`/internal/rpc/...`) for direct
+  service-to-service calls. Public prefixed aliases like `/api/v1/*/internal/rpc/...`
+  are removed and the gateway returns 404 for them.
+- Billing `POST /payments` requires a bearer token (session or guest).
+- Billing `POST /deposits` and `GET /deposits` require a session bearer token.
+- Billing `POST /refunds` and `/refunds/admin` require an admin session bearer token.
+- Billing `GET /invoices/{invoice_id}` requires either a signed link token or an admin
+  session. Signed link token is lowercase hex HMAC-SHA256 over the invoice UUID string
+  using `BILLING_INVOICE_LINK_HMAC_SECRET`. Non-admin authenticated callers without a
+  valid link receive 403; unauthenticated callers receive 401.
+- Internal RPC root paths and provider callbacks remain directly callable by internal
+  services/providers; the gateway does not expose internal RPC paths.
 
 ### Billing M5 calculation rules
 

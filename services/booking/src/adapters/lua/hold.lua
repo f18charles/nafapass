@@ -5,7 +5,7 @@
 -- ARGV[2] = token
 -- ARGV[3] = event_id
 -- ARGV[4] = phone
--- ARGV[5] = id_number
+-- ARGV[5] = id_hash
 -- ARGV[6] = expires_at (unix seconds)
 -- ARGV[7] = items JSON array
 
@@ -28,7 +28,7 @@ end
 local function release_hold_data(token, fields)
     local event_id = fields[1]
     local phone = fields[2]
-    local id_number = fields[3]
+    local id_hash = fields[3]
     local items_json = fields[4]
     local hkey = HOLD_PREFIX .. token
 
@@ -50,8 +50,8 @@ local function release_hold_data(token, fields)
                 redis.call('DEL', pk)
             end
         end
-        if id_number and id_number ~= '' then
-            local ik = ID_PREFIX .. id_number .. ':event:' .. event_id
+        if id_hash and id_hash ~= '' then
+            local ik = ID_PREFIX .. id_hash .. ':event:' .. event_id
             if redis.call('GET', ik) == token then
                 redis.call('DEL', ik)
             end
@@ -67,7 +67,7 @@ end
 local expired = redis.call('ZRANGEBYSCORE', EXPIRES_ZSET, '-inf', now)
 for _, token in ipairs(expired) do
     local hkey = HOLD_PREFIX .. token
-    local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_number', 'items')
+    local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_hash', 'items')
     if fields[1] then
         release_hold_data(token, fields)
     else
@@ -78,7 +78,7 @@ end
 local token = ARGV[2]
 local event_id = ARGV[3]
 local phone = ARGV[4]
-local id_number = ARGV[5]
+local id_hash = ARGV[5]
 local expires_at = ARGV[6]
 local items_json = ARGV[7]
 local items = cjson.decode(items_json)
@@ -89,8 +89,8 @@ if phone ~= '' then
         return {'limit_phone'}
     end
 end
-if id_number ~= '' then
-    local ik = ID_PREFIX .. id_number .. ':event:' .. event_id
+if id_hash ~= '' then
+    local ik = ID_PREFIX .. id_hash .. ':event:' .. event_id
     if redis.call('EXISTS', ik) == 1 then
         return {'limit_id'}
     end
@@ -111,7 +111,7 @@ local hkey = KEYS[1]
 redis.call('HSET', hkey,
     'event_id', event_id,
     'phone', phone,
-    'id_number', id_number,
+    'id_hash', id_hash,
     'expires_at', expires_at,
     'items', items_json)
 redis.call('ZADD', EXPIRES_ZSET, expires_at, token)
@@ -120,8 +120,8 @@ redis.call('SADD', EVENT_PREFIX .. event_id .. ':holds', token)
 if phone ~= '' then
     redis.call('SET', PHONE_PREFIX .. phone .. ':event:' .. event_id, token)
 end
-if id_number ~= '' then
-    redis.call('SET', ID_PREFIX .. id_number .. ':event:' .. event_id, token)
+if id_hash ~= '' then
+    redis.call('SET', ID_PREFIX .. id_hash .. ':event:' .. event_id, token)
 end
 
 return {'ok'}

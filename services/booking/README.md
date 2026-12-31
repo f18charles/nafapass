@@ -22,6 +22,10 @@ The service listens on `BOOKING_HTTP_ADDR` (default `0.0.0.0:8080`) and exposes:
 - `GET /health/ready` (checks PostgreSQL, Redis, RabbitMQ)
 - `GET /metrics`
 
+`HOLDER_ID_ENCRYPTION_KEY` must be 64 hex characters (32 bytes). Holder ID documents
+are stored as AES-256-GCM ciphertext plus a keyed HMAC-SHA256 hash used for per-person
+hold limits; plaintext IDs are not stored in PostgreSQL or Redis.
+
 ## Build, test, lint
 
 ```bash

@@ -47,7 +47,6 @@ public class SecurityConfig {
                     "/internal/rpc/**",
                     "/api/v1/identity/health/**",
                     "/api/v1/identity/metrics",
-                    "/api/v1/identity/internal/rpc/**",
                     "/api/v1/identity/register",
                     "/api/v1/identity/sign-in",
                     "/api/v1/identity/email/verify",

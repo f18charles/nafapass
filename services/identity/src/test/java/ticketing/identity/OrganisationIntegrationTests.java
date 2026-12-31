@@ -92,7 +92,7 @@ class OrganisationIntegrationTests {
             Map.of("org_id", orgId, "request_id", UUID.randomUUID().toString()));
         assertThat(approved.get("approved").asBoolean()).isTrue();
 
-        JsonNode staffApproved = rpc("/api/v1/identity/internal/rpc/verify-staff",
+        JsonNode staffApproved = rpc("/internal/rpc/verify-staff",
             Map.of("user_id", ownerId, "org_id", orgId, "request_id", UUID.randomUUID().toString()));
         assertThat(staffApproved.get("verified").asBoolean()).isTrue();
         assertThat(staffApproved.get("active_member").asBoolean()).isTrue();

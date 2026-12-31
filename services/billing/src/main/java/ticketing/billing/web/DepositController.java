@@ -10,8 +10,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import ticketing.billing.app.AuthPrincipal;
 import ticketing.billing.app.DepositResponse;
 import ticketing.billing.app.DepositService;
 import ticketing.billing.app.PayDepositRequest;
@@ -27,14 +29,26 @@ public class DepositController {
 
     @PostMapping
     public ResponseEntity<DepositResponse> pay(
+        @AuthenticationPrincipal AuthPrincipal principal,
         @RequestHeader("Idempotency-Key") String idempotencyKey,
         @Valid @RequestBody PayDepositRequest request
     ) {
+        requireSession(principal);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(deposits.pay(request, idempotencyKey, Instant.now()));
     }
 
     @GetMapping
-    public DepositResponse get(@RequestParam("event_id") UUID eventId) {
+    public DepositResponse get(
+        @AuthenticationPrincipal AuthPrincipal principal,
+        @RequestParam("event_id") UUID eventId
+    ) {
+        requireSession(principal);
         return deposits.get(eventId);
+    }
+
+    private void requireSession(AuthPrincipal principal) {
+        if (principal == null || !principal.isSession()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "billing.forbidden", "session required");
+        }
     }
 }

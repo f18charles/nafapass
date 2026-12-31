@@ -7,6 +7,7 @@ use crate::adapters::redis_holds::{self, PlaceHoldOutcome};
 use crate::domain::hold::{
     validate_hold_items, HoldItemRequest, HoldValidationError, StoredHold, StoredHoldItem,
 };
+use crate::domain::holder_id::HolderIdCrypto;
 use crate::domain::inventory::available;
 use crate::error::{AppError, CodedError};
 use crate::state::AppState;
@@ -113,10 +114,11 @@ pub async fn place_hold(
     let expires_at = now + Duration::seconds(state.config.hold_ttl_seconds);
     let mut redis = state.redis.clone();
 
+    let id_hash = HolderIdCrypto::new(state.config.holder_id_key).hash_hex(auth.id_number());
     let stored_hold = StoredHold {
         event_id: input.event_id,
         phone: auth.phone().to_string(),
-        id_number: auth.id_number().to_string(),
+        id_hash,
         expires_at: expires_at.timestamp(),
         items: stored_items.clone(),
     };

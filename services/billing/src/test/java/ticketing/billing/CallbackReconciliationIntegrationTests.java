@@ -118,7 +118,13 @@ class CallbackReconciliationIntegrationTests {
     @Test
     void forgedAndWrongAmountCallbacksNeverMarkPaid() throws Exception {
         UUID orderId = createAndPayInvoice();
-        String providerRef = startFakePayment(orderId, "key-bad");
+        var invoice = invoices.findByOrderId(orderId).orElseThrow();
+        String providerRef = "forged-" + UUID.randomUUID();
+        Payment payment = Payment.pendingInvoice(
+            invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now()
+        );
+        payment.setProviderRef(providerRef, Instant.now());
+        payments.save(payment);
         String body = callbackBody(providerRef, "succeeded", 10000);
 
         HttpResponse<String> forged = postCallback(body, "forged-signature");

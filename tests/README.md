@@ -39,6 +39,8 @@ Service logs are written under the OS temporary directory in `nafapass-e2e-logs/
   completion payout, and event cancellation/refund settlement.
 - `test_resilience.py`: Redis loss before confirmation, duplicate/lost callback handling,
   and outbox publish recovery.
+- `test_security.py`: guest national ID limit and encrypted holder ID storage; Billing
+  sensitive route auth checks.
 - `test_load_scenarios.py`: runs the three `tools/load_tests/` concurrency scenarios
   against the live stack.
 

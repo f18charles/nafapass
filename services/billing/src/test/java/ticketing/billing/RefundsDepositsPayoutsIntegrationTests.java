@@ -60,6 +60,7 @@ import tools.jackson.databind.ObjectMapper;
         "billing.refund-retry-poll-ms=3600000",
         "billing.reconcile-min-age=PT0S",
         "billing.auth-jwt-hmac-secret=01234567890123456789012345678901",
+        "billing.invoice-link-hmac-secret=invoice-link-test-secret",
         "billing.fake-provider-webhook-secret=test-secret",
         "billing.callback-url=http://localhost:1/api/v1/billing/callbacks/fake"
     }
@@ -107,6 +108,7 @@ class RefundsDepositsPayoutsIntegrationTests {
     void parallelRefundRequestsNeverExceedAmountPaid() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID orderId = succeededOrder(eventId, "fake");
+        String adminToken = token(true);
         int threads = 8;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch ready = new CountDownLatch(threads);
@@ -117,7 +119,7 @@ class RefundsDepositsPayoutsIntegrationTests {
                 ready.countDown();
                 go.await();
                 Map<String, Object> body = Map.of("order_id", orderId.toString(), "reason", "admin");
-                return post("/api/v1/billing/refunds", body, UUID.randomUUID().toString(), null).statusCode();
+                return post("/api/v1/billing/refunds", body, UUID.randomUUID().toString(), adminToken).statusCode();
             }));
         }
         ready.await();
@@ -142,8 +144,9 @@ class RefundsDepositsPayoutsIntegrationTests {
     void failedRefundRetriesThenLandsInAdminQueue() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID orderId = succeededOrder(eventId, "card");
+        String adminToken = token(true);
         Map<String, Object> body = Map.of("order_id", orderId.toString(), "reason", "admin");
-        HttpResponse<String> response = post("/api/v1/billing/refunds", body, UUID.randomUUID().toString(), null);
+        HttpResponse<String> response = post("/api/v1/billing/refunds", body, UUID.randomUUID().toString(), adminToken);
         assertThat(response.statusCode()).isEqualTo(201);
         UUID refundId = UUID.fromString(objectMapper.readTree(response.body()).path("id").asText());
         assertThat(refunds.findById(refundId).orElseThrow().getStatus()).isEqualTo(RefundStatus.failed);
@@ -154,7 +157,6 @@ class RefundsDepositsPayoutsIntegrationTests {
         refundOrder.processRetries(future.plusSeconds(7200));
         assertThat(refunds.findById(refundId).orElseThrow().getStatus()).isEqualTo(RefundStatus.needs_admin);
 
-        String adminToken = token(true);
         assertThat(get("/api/v1/billing/refunds/admin", adminToken).statusCode()).isEqualTo(200);
         assertThat(get("/api/v1/billing/refunds/admin", adminToken).body()).contains(refundId.toString());
         assertThat(get("/api/v1/billing/refunds/admin", token(false)).statusCode()).isEqualTo(403);
@@ -216,7 +218,7 @@ class RefundsDepositsPayoutsIntegrationTests {
         heldDeposit(eventId, orgId, 600_000);
         UUID orderId = succeededOrder(eventId, "card");
         Map<String, Object> refundBody = Map.of("order_id", orderId.toString(), "reason", "admin");
-        assertThat(post("/api/v1/billing/refunds", refundBody, UUID.randomUUID().toString(), null).statusCode())
+        assertThat(post("/api/v1/billing/refunds", refundBody, UUID.randomUUID().toString(), token(true)).statusCode())
             .isEqualTo(201);
         assertThat(settlePayout.handleEventCompleted(eventId, null, Instant.now())).isNotNull();
         UUID payoutId = payouts.findByEventId(eventId).orElseThrow().getId();
@@ -260,16 +262,17 @@ class RefundsDepositsPayoutsIntegrationTests {
     void depositLifecycleRpcAndShortfallBlocking() throws Exception {
         UUID orgId = UUID.randomUUID();
         UUID event1 = UUID.randomUUID();
+        String sessionToken = token(false);
         Map<String, Object> bad = depositBody(event1, orgId, 1_000_000, 100_000);
-        assertThat(post("/api/v1/billing/deposits", bad, UUID.randomUUID().toString(), null).statusCode())
+        assertThat(post("/api/v1/billing/deposits", bad, UUID.randomUUID().toString(), sessionToken).statusCode())
             .isEqualTo(400);
 
         Map<String, Object> req1 = depositBody(event1, orgId, 1_000_000, 200_000);
         String key = UUID.randomUUID().toString();
-        HttpResponse<String> first = post("/api/v1/billing/deposits", req1, key, null);
+        HttpResponse<String> first = post("/api/v1/billing/deposits", req1, key, sessionToken);
         assertThat(first.statusCode()).isEqualTo(202);
         String depositId = objectMapper.readTree(first.body()).path("id").asText();
-        HttpResponse<String> replay = post("/api/v1/billing/deposits", req1, key, null);
+        HttpResponse<String> replay = post("/api/v1/billing/deposits", req1, key, sessionToken);
         assertThat(objectMapper.readTree(replay.body()).path("id").asText()).isEqualTo(depositId);
 
         assertThat(rpc(event1).path("cleared").asBoolean()).isFalse();
@@ -286,7 +289,7 @@ class RefundsDepositsPayoutsIntegrationTests {
 
         UUID event2 = UUID.randomUUID();
         Map<String, Object> req2 = depositBody(event2, orgId, 10_000_000, 500_000);
-        HttpResponse<String> second = post("/api/v1/billing/deposits", req2, UUID.randomUUID().toString(), null);
+        HttpResponse<String> second = post("/api/v1/billing/deposits", req2, UUID.randomUUID().toString(), sessionToken);
         assertThat(second.statusCode()).isEqualTo(202);
         UUID dep2 = UUID.fromString(objectMapper.readTree(second.body()).path("id").asText());
         Payment pay2 = payments.findByDepositId(dep2).get(0);
@@ -295,6 +298,64 @@ class RefundsDepositsPayoutsIntegrationTests {
         var rpc2 = rpc(event2);
         assertThat(rpc2.path("state").asText()).isEqualTo("held");
         assertThat(rpc2.path("cleared").asBoolean()).isFalse();
+    }
+
+    @Test
+    void billingRoutesRequireAuthAndRefundsRequireAdmin() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID orderId = succeededOrder(eventId, "fake");
+        String sessionToken = token(false);
+
+        Map<String, Object> refundBody = Map.of("order_id", orderId.toString(), "reason", "admin");
+        assertThat(post("/api/v1/billing/refunds", refundBody, UUID.randomUUID().toString(), null).statusCode())
+            .isEqualTo(401);
+        assertThat(post("/api/v1/billing/refunds", refundBody, UUID.randomUUID().toString(), sessionToken).statusCode())
+            .isEqualTo(403);
+        assertThat(post("/api/v1/billing/refunds", refundBody, UUID.randomUUID().toString(), token(true)).statusCode())
+            .isEqualTo(201);
+
+        Map<String, Object> paymentBody = Map.of(
+            "order_id", UUID.randomUUID().toString(),
+            "amount_cents", 10000,
+            "currency_code", "KES",
+            "provider", "fake"
+        );
+        assertThat(post("/api/v1/billing/payments", paymentBody, UUID.randomUUID().toString(), null).statusCode())
+            .isEqualTo(401);
+        assertThat(post("/api/v1/billing/payments", paymentBody, UUID.randomUUID().toString(), sessionToken).statusCode())
+            .isEqualTo(404);
+
+        Map<String, Object> depositRequest = depositBody(UUID.randomUUID(), UUID.randomUUID(), 1_000_000, 200_000);
+        assertThat(post("/api/v1/billing/deposits", depositRequest, UUID.randomUUID().toString(), null).statusCode())
+            .isEqualTo(401);
+        assertThat(post("/api/v1/billing/deposits", depositRequest, UUID.randomUUID().toString(), sessionToken).statusCode())
+            .isEqualTo(202);
+        assertThat(get("/api/v1/billing/deposits?event_id=" + depositRequest.get("event_id"), null).statusCode())
+            .isEqualTo(401);
+        assertThat(get("/api/v1/billing/deposits?event_id=" + depositRequest.get("event_id"), sessionToken).statusCode())
+            .isEqualTo(200);
+    }
+
+    @Test
+    void invoiceRequiresSignedLinkOrAdmin() throws Exception {
+        var invoice = createInvoice.handleOrderCreated(
+            UUID.randomUUID(), UUID.randomUUID(), 10000, "KES", false, null, Instant.now()
+        );
+        String path = "/api/v1/billing/invoices/" + invoice.getId();
+        assertThat(get(path, null).statusCode()).isEqualTo(401);
+        assertThat(get(path + "?token=bad", null).statusCode()).isEqualTo(401);
+        assertThat(get(path, token(false)).statusCode()).isEqualTo(403);
+        assertThat(get(path, token(true)).statusCode()).isEqualTo(200);
+        assertThat(get(path + "?token=" + invoiceLinkToken(invoice.getId()), null).statusCode()).isEqualTo(200);
+    }
+
+    private String invoiceLinkToken(UUID invoiceId) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(
+            "invoice-link-test-secret".getBytes(StandardCharsets.UTF_8),
+            "HmacSHA256"
+        ));
+        return HexFormat.of().formatHex(mac.doFinal(invoiceId.toString().getBytes(StandardCharsets.UTF_8)));
     }
 
     private UUID succeededOrder(UUID eventId, String provider) {

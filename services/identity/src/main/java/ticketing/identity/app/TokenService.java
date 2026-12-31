@@ -45,14 +45,24 @@ public class TokenService {
         return new IssuedToken(token, expiresAt, sid);
     }
 
-    public IssuedToken issueGuest(String canonicalPhone, Instant now, String sidless) {
+    public IssuedToken issueGuest(
+        String canonicalPhone,
+        String nationalId,
+        String passportNumber,
+        Instant now
+    ) {
         Duration ttl = properties.getJwt().getGuestTtl();
         Instant expiresAt = now.plus(ttl);
-        JWTClaimsSet claims = baseClaims(canonicalPhone, now, expiresAt)
+        JWTClaimsSet.Builder claims = baseClaims(canonicalPhone, now, expiresAt)
             .claim("kind", "guest")
-            .claim("phone", canonicalPhone)
-            .build();
-        return new IssuedToken(keys.sign(claims), expiresAt, null);
+            .claim("phone", canonicalPhone);
+        if (nationalId != null) {
+            claims.claim("national_id", nationalId);
+        }
+        if (passportNumber != null) {
+            claims.claim("passport_number", passportNumber);
+        }
+        return new IssuedToken(keys.sign(claims.build()), expiresAt, null);
     }
 
     public ParsedToken verify(String token, Instant now) {

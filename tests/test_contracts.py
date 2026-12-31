@@ -101,7 +101,7 @@ def test_rpc_json_contracts_match_proto_fields(clean_stack) -> None:
     staff = client.request(
         "identity",
         "POST",
-        "/api/v1/identity/internal/rpc/verify-staff",
+        "/internal/rpc/verify-staff",
         {"user_id": uuid_value(), "org_id": uuid_value(), "request_id": request_id},
     )
     assert staff.status == 200, staff.text
@@ -115,6 +115,19 @@ def test_rpc_json_contracts_match_proto_fields(clean_stack) -> None:
     )
     assert deposit.status == 200, deposit.text
     assert deposit.json == {"cleared": False, "state": "due"}
+
+
+def test_public_prefixed_internal_rpc_aliases_are_gone(clean_stack) -> None:
+    client = clean_stack.client
+    cases = [
+        ("identity", "POST", "/api/v1/identity/internal/rpc/verify-staff", {}),
+        ("identity", "POST", "/api/v1/identity/internal/rpc/check-organiser-approval", {}),
+        ("booking", "POST", "/api/v1/booking/internal/rpc/capacity-check", {}),
+        ("billing", "POST", "/api/v1/billing/internal/rpc/check-deposit-cleared", {}),
+    ]
+    for service, method, path, body in cases:
+        response = client.request(service, method, path, body)
+        assert response.status in {401, 404}, f"{service} {path} returned {response.status}"
 
 
 def test_event_schema_validator_rejects_bad_envelopes() -> None:

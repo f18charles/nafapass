@@ -15,14 +15,14 @@ local EVENT_PREFIX = 'booking:event:'
 
 local token = ARGV[2]
 local hkey = KEYS[1]
-local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_number', 'expires_at', 'items', 'claimed')
+local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_hash', 'expires_at', 'items', 'claimed')
 if not fields[1] or fields[1] == false then
     return {'not_found'}
 end
 
 local event_id = fields[1]
 local phone = fields[2] or ''
-local id_number = fields[3] or ''
+local id_hash = fields[3] or ''
 local expires_at = tonumber(fields[4])
 local items_json = fields[5] or ''
 local claimed = fields[6] or ''
@@ -46,8 +46,8 @@ local function release_expired()
             redis.call('DEL', pk)
         end
     end
-    if id_number ~= '' then
-        local ik = ID_PREFIX .. id_number .. ':event:' .. event_id
+    if id_hash ~= '' then
+        local ik = ID_PREFIX .. id_hash .. ':event:' .. event_id
         if redis.call('GET', ik) == token then
             redis.call('DEL', ik)
         end
@@ -69,9 +69,9 @@ end
 if phone ~= '' and ARGV[3] ~= '' and phone ~= ARGV[3] then
     return {'owner_mismatch'}
 end
-if id_number ~= '' and ARGV[4] ~= '' and id_number ~= ARGV[4] then
+if id_hash ~= '' and ARGV[4] ~= '' and id_hash ~= ARGV[4] then
     return {'owner_mismatch'}
 end
 
 redis.call('HSET', hkey, 'claimed', ARGV[5])
-return {'ok', event_id, phone, id_number, tostring(expires_at), items_json}
+return {'ok', event_id, phone, id_hash, tostring(expires_at), items_json}

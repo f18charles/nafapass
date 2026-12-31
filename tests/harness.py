@@ -154,6 +154,8 @@ def psql(sql: str) -> str:
             "docker",
             "exec",
             "-i",
+            "-e",
+            "PGPASSWORD=postgres",
             POSTGRES_CONTAINER,
             "psql",
             "-U",
@@ -362,13 +364,19 @@ class NotificationStack:
                 "identity",
                 "POST",
                 "/api/v1/identity/guest/verify",
-                {"phone": phone, "code": code},
+                {"phone": phone, "code": code, "national_id": f"ID-{phone}"},
             )
             assert verified.status == 200, verified.text
             tokens.append(verified.json["guest_token"])
         return tokens
 
-    def guest_token(self, phone: str, request_id: str | None = None) -> str:
+    def guest_token(
+        self,
+        phone: str,
+        request_id: str | None = None,
+        national_id: str | None = None,
+        passport_number: str | None = None,
+    ) -> str:
         response = self.request(
             "identity",
             "POST",
@@ -385,11 +393,16 @@ class NotificationStack:
             "ORDER BY id DESC LIMIT 1"
         )
         assert code, "guest OTP code was not published"
+        verify_body: dict[str, Any] = {"phone": phone, "code": code}
+        if passport_number is not None:
+            verify_body["passport_number"] = passport_number
+        else:
+            verify_body["national_id"] = national_id or f"ID-{phone}"
         verified = self.request(
             "identity",
             "POST",
             "/api/v1/identity/guest/verify",
-            {"phone": phone, "code": code},
+            verify_body,
         )
         assert verified.status == 200, verified.text
         return verified.json["guest_token"]
@@ -470,7 +483,12 @@ class NotificationStack:
         )
         assert assign.status == 201, assign.text
         if price_cents > 0:
-            self.pay_deposit(organiser["org_id"], event["event_id"], price_cents * capacity)
+            self.pay_deposit(
+                organiser["org_id"],
+                event["event_id"],
+                price_cents * capacity,
+                organiser["token"],
+            )
         published = self.request(
             "events",
             "POST",
@@ -529,7 +547,7 @@ class NotificationStack:
         event: dict[str, str],
         *,
         email: str | None = None,
-        national_id: str = "ID-E2E",
+        national_id: str | None = None,
     ) -> dict[str, Any]:
         hold = self.request(
             "booking",
@@ -543,17 +561,14 @@ class NotificationStack:
         )
         assert hold.status == 201, hold.text
         hold_token = hold.json["hold_token"]
+        guest: dict[str, Any] = {"email": email or unique_email("buyer")}
+        if national_id is not None:
+            guest["national_id"] = national_id
         checkout = self.request(
             "booking",
             "POST",
             "/api/v1/booking/checkout",
-            {
-                "hold_token": hold_token,
-                "guest": {
-                    "national_id": national_id,
-                    "email": email or unique_email("buyer"),
-                },
-            },
+            {"hold_token": hold_token, "guest": guest},
             token=guest_token,
             headers={"Idempotency-Key": str(uuid.uuid4())},
         )
@@ -569,7 +584,13 @@ class NotificationStack:
             "invoice creation from order.created",
         )
 
-    def start_payment(self, order_id: str, amount_cents: int = 10000) -> dict[str, Any]:
+    def start_payment(
+        self,
+        order_id: str,
+        amount_cents: int = 10000,
+        token: str | None = None,
+    ) -> dict[str, Any]:
+        assert token, "bearer token is required to start a payment"
         response = self.request(
             "billing",
             "POST",
@@ -581,6 +602,7 @@ class NotificationStack:
                 "provider": "fake",
                 "phone": "+254700000001",
             },
+            token=token,
             headers={"Idempotency-Key": str(uuid.uuid4())},
         )
         assert response.status == 202, response.text
@@ -618,7 +640,13 @@ class NotificationStack:
             f"notification delivery {template} status {status}",
         )
 
-    def pay_deposit(self, org_id: str, event_id: str, expected_gross_cents: int) -> None:
+    def pay_deposit(
+        self,
+        org_id: str,
+        event_id: str,
+        expected_gross_cents: int,
+        token: str,
+    ) -> None:
         required = max(200000, (expected_gross_cents * 5 + 99) // 100)
         response = self.request(
             "billing",
@@ -633,11 +661,17 @@ class NotificationStack:
                 "provider": "fake",
                 "phone": "+254700000001",
             },
+            token=token,
             headers={"Idempotency-Key": str(uuid.uuid4())},
         )
         assert response.status == 202, response.text
         wait_until(
-            lambda: self.request("billing", "GET", f"/api/v1/billing/deposits?event_id={event_id}").json.get("state")
+            lambda: self.request(
+                "billing",
+                "GET",
+                f"/api/v1/billing/deposits?event_id={event_id}",
+                token=token,
+            ).json.get("state")
             == "held",
             "deposit held",
         )

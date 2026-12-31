@@ -11,7 +11,7 @@ local EVENT_PREFIX = 'booking:event:'
 
 local token = ARGV[1]
 local hkey = KEYS[1]
-local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_number', 'items')
+local fields = redis.call('HMGET', hkey, 'event_id', 'phone', 'id_hash', 'items')
 if not fields[1] then
     redis.call('ZREM', EXPIRES_ZSET, token)
     return {'0'}
@@ -19,7 +19,7 @@ end
 
 local event_id = fields[1]
 local phone = fields[2]
-local id_number = fields[3]
+local id_hash = fields[3]
 local items_json = fields[4]
 
 if items_json and items_json ~= '' then
@@ -41,8 +41,8 @@ if phone and phone ~= '' then
         redis.call('DEL', pk)
     end
 end
-if id_number and id_number ~= '' then
-    local ik = ID_PREFIX .. id_number .. ':event:' .. event_id
+if id_hash and id_hash ~= '' then
+    local ik = ID_PREFIX .. id_hash .. ':event:' .. event_id
     if redis.call('GET', ik) == token then
         redis.call('DEL', ik)
     end

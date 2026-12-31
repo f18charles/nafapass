@@ -90,6 +90,7 @@ class GuestOtpIntegrationTests {
         SignedJWT jwt = SignedJWT.parse(guestToken);
         assertThat(jwt.getJWTClaimsSet().getStringClaim("kind")).isEqualTo("guest");
         assertThat(jwt.getJWTClaimsSet().getStringClaim("phone")).isEqualTo("+254712345678");
+        assertThat(jwt.getJWTClaimsSet().getStringClaim("national_id")).isEqualTo("ID-0712345678");
         assertThat(jwt.getJWTClaimsSet().getSubject()).isEqualTo("+254712345678");
         assertThat(jwt.getJWTClaimsSet().getStringClaim("org_id")).isNull();
 
@@ -196,7 +197,12 @@ class GuestOtpIntegrationTests {
     }
 
     private HttpResponse<String> verify(String phone, String code) throws Exception {
-        return post("/api/v1/identity/guest/verify", Map.of("phone", phone, "code", code), null, null);
+        return post(
+            "/api/v1/identity/guest/verify",
+            Map.of("phone", phone, "code", code, "national_id", "ID-" + phone),
+            null,
+            null
+        );
     }
 
     private HttpResponse<String> post(String path, Object body, String token, String forwardedFor) throws Exception {

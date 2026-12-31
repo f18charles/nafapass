@@ -269,6 +269,6 @@ jobs:
           docker exec nafapass-postgres pg_isready -U postgres -d nafapass
           docker exec nafapass-redis redis-cli ping
           docker exec nafapass-rabbitmq rabbitmq-diagnostics -q ping
-          docker exec nafapass-postgres psql -U postgres -d nafapass -tAc \
+          docker exec -e PGPASSWORD=postgres nafapass-postgres psql -U postgres -d nafapass -tAc \
             "SELECT count(*) FROM information_schema.schemata WHERE schema_name IN ('identity','events','booking','billing','ticketing','notifications')" \
             | grep -qx 6
