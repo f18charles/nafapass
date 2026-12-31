@@ -127,6 +127,13 @@ pub struct CodedError {
 }
 
 impl CodedError {
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self {
+            error: AppError::Internal(message.into()),
+            code: "booking.internal_error".to_string(),
+        }
+    }
+
     pub fn status(&self) -> StatusCode {
         self.error.status()
     }
@@ -141,6 +148,13 @@ impl CodedError {
                 request_id: request_id.to_string(),
             }),
         )
+    }
+}
+
+impl From<AppError> for CodedError {
+    fn from(error: AppError) -> Self {
+        let code = error.code().to_string();
+        Self { error, code }
     }
 }
 

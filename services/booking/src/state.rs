@@ -6,6 +6,7 @@ use redis::aio::ConnectionManager;
 use sqlx::postgres::PgPool;
 
 use crate::config::Config;
+use crate::transport::auth::AuthVerifier;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -14,6 +15,7 @@ pub struct AppState {
     pub rabbit: Arc<Connection>,
     pub config: Arc<Config>,
     pub metrics: PrometheusHandle,
+    pub auth: Arc<AuthVerifier>,
 }
 
 impl AppState {
@@ -24,12 +26,15 @@ impl AppState {
         config: Config,
         metrics: PrometheusHandle,
     ) -> Self {
+        let config = Arc::new(config);
+        let auth = Arc::new(AuthVerifier::new(config.clone()));
         Self {
             pool,
             redis,
             rabbit,
-            config: Arc::new(config),
+            config,
             metrics,
+            auth,
         }
     }
 }
