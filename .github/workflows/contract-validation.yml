@@ -4,9 +4,15 @@ on:
   push:
     paths:
       - 'contracts/**'
+      - '.spectral.yaml'
+      - 'tools/ci/validate_contracts.py'
+      - '.github/workflows/contract-validation.yml'
   pull_request:
     paths:
       - 'contracts/**'
+      - '.spectral.yaml'
+      - 'tools/ci/validate_contracts.py'
+      - '.github/workflows/contract-validation.yml'
   workflow_dispatch:
 
 permissions:
@@ -18,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -27,23 +33,7 @@ jobs:
 
       - name: Install spectral, buf, ajv
         run: |
-          npm install -g @stoplight/spectral-cli @bufbuild/buf ajv-cli
+          npm install -g @stoplight/spectral-cli @bufbuild/buf ajv-cli ajv-formats
 
-      - name: Validate OpenAPI specs
-        run: |
-          for f in contracts/http/*.yaml; do
-            echo "Validating $f..."
-            npx spectral lint "$f" || echo "Spectral failed for $f (continuing)"
-          done
-
-      - name: Validate Protobuf
-        run: |
-          if [ -f buf.yaml ]; then
-            buf lint
-          else
-            echo "No buf.yaml found, skipping protobuf lint"
-          fi
-
-      - name: Validate JSON Schemas
-        run: |
-          npx ajv compile -s contracts/events/*.json || echo "ajv validation failed (continuing)"
+      - name: Validate contracts
+        run: python tools/ci/validate_contracts.py
