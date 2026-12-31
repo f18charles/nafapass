@@ -94,6 +94,20 @@ paths:
                 version:
                   type: integer
                   description: Current version; older saves are refused.
+                name:
+                  type: string
+                description:
+                  type: string
+                venue_name:
+                  type: string
+                timezone:
+                  type: string
+                starts_at:
+                  type: string
+                  format: date-time
+                ends_at:
+                  type: string
+                  format: date-time
       responses:
         '200':
           description: Updated; version incremented.
@@ -212,6 +226,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    patch:
+      summary: Update a ticket type. Capacity reduction below sold plus held is refused.
+      operationId: updateTicketType
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: ticket_type_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TicketTypeUpdate'
+      responses:
+        '200':
+          description: Updated ticket type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketType'
+        '400':
+          description: Negative price or capacity, or invalid sales window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Capacity below sold plus held, or Booking unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /events/{event_id}/staff:
     post:
       summary: Assign staff (verified users only).
@@ -324,6 +380,25 @@ components:
         on_sale_to:
           type: string
           format: date-time
+    TicketTypeUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        price_cents:
+          type: integer
+        currency_code:
+          type: string
+        capacity:
+          type: integer
+        on_sale_from:
+          type: string
+          format: date-time
+        on_sale_to:
+          type: string
+          format: date-time
+        on_sale:
+          type: boolean
     Error:
       type: object
       required: [code, message, request_id]
