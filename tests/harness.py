@@ -8,6 +8,7 @@ import hmac
 import json
 import subprocess
 import time
+from datetime import datetime, timedelta, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -172,13 +173,18 @@ def psql(sql: str) -> str:
     return result.stdout.strip()
 
 
-def redis_flushall() -> None:
-    subprocess.run(
-        ["docker", "exec", REDIS_CONTAINER, "redis-cli", "FLUSHALL"],
+def redis_cli(*args: str) -> str:
+    result = subprocess.run(
+        ["docker", "exec", REDIS_CONTAINER, "redis-cli", *args],
         check=True,
         capture_output=True,
         text=True,
     )
+    return result.stdout.strip()
+
+
+def redis_flushall() -> None:
+    redis_cli("FLUSHALL")
 
 
 def sql_literal(value: str) -> str:
@@ -335,6 +341,33 @@ class NotificationStack:
         token = self.sign_in(email, "password123", organiser["org_id"])
         return {"email": email, "user_id": user_id, "token": token}
 
+    def guest_tokens(self, phones: list[str]) -> list[str]:
+        for phone in phones:
+            response = self.request("identity", "POST", "/api/v1/identity/guest/otp", {"phone": phone})
+            assert response.status == 202, response.text
+        values = ",".join(sql_literal(phone) for phone in phones)
+        rows = psql(
+            "SELECT DISTINCT ON (payload->'data'->>'recipient') "
+            "(payload->'data'->>'recipient') || '|' || (payload->'data'->'payload'->>'code') "
+            "FROM identity.outbox WHERE payload->'data'->>'template' = 'guest_otp' "
+            f"AND payload->'data'->>'recipient' IN ({values}) "
+            "ORDER BY payload->'data'->>'recipient', id DESC"
+        )
+        codes = dict(line.split("|", 1) for line in rows.splitlines() if line)
+        tokens: list[str] = []
+        for phone in phones:
+            code = codes.get(phone)
+            assert code, f"OTP code missing for {phone}"
+            verified = self.request(
+                "identity",
+                "POST",
+                "/api/v1/identity/guest/verify",
+                {"phone": phone, "code": code},
+            )
+            assert verified.status == 200, verified.text
+            tokens.append(verified.json["guest_token"])
+        return tokens
+
     def guest_token(self, phone: str, request_id: str | None = None) -> str:
         response = self.request(
             "identity",
@@ -407,6 +440,59 @@ class NotificationStack:
         assert ticket_type.status == 201, ticket_type.text
         return {"event_id": event_id, "ticket_type_id": ticket_type.json["id"]}
 
+    def setup_published_event(
+        self,
+        *,
+        event_name: str,
+        price_cents: int,
+        capacity: int,
+    ) -> dict[str, Any]:
+        admin_token, _ = self.create_admin(unique_email("admin"))
+        organiser = self.create_organiser(admin_token, f"{event_name} Org")
+        staff = self.add_staff(organiser)
+        now = datetime.now(timezone.utc)
+        event = self.create_event(
+            organiser["token"],
+            name=event_name,
+            price_cents=price_cents,
+            capacity=capacity,
+            starts_at=(now + timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            ends_at=(now + timedelta(hours=2)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            on_sale_from=(now - timedelta(hours=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+            on_sale_to=(now + timedelta(days=1)).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        )
+        assign = self.request(
+            "events",
+            "POST",
+            f"/api/v1/events/events/{event['event_id']}/staff",
+            {"user_id": staff["user_id"]},
+            token=organiser["token"],
+        )
+        assert assign.status == 201, assign.text
+        if price_cents > 0:
+            self.pay_deposit(organiser["org_id"], event["event_id"], price_cents * capacity)
+        published = self.request(
+            "events",
+            "POST",
+            f"/api/v1/events/events/{event['event_id']}/publish",
+            token=organiser["token"],
+        )
+        assert published.status == 200, published.text
+        self.wait_event_projected(event["event_id"], event["ticket_type_id"])
+        wait_until(
+            lambda: psql(
+                "SELECT count(*) FROM ticketing.event_staff WHERE event_id = "
+                f"{sql_literal(event['event_id'])}::uuid"
+            ) == "1",
+            "staff projection into Ticketing",
+        )
+        return {
+            "admin_token": admin_token,
+            "organiser": organiser,
+            "staff": staff,
+            "event": event,
+        }
+
     def wait_event_projected(self, event_id: str, ticket_type_id: str) -> None:
         wait_until(
             lambda: psql(
@@ -417,6 +503,111 @@ class NotificationStack:
             ) == "1",
             "event projection into Booking and Ticketing",
         )
+
+    def configure_fake(
+        self,
+        mode: str = "success",
+        delay_ms: int = 0,
+        duplicate_count: int = 1,
+        reset: bool = False,
+    ) -> None:
+        response = http_request(
+            "POST",
+            self.urls["fake"] + "/v1/config",
+            {
+                "default_mode": mode,
+                "delay_ms": delay_ms,
+                "duplicate_count": duplicate_count,
+                "reset": reset,
+            },
+        )
+        assert response.status == 200, response.text
+
+    def hold_and_checkout(
+        self,
+        guest_token: str,
+        event: dict[str, str],
+        *,
+        email: str | None = None,
+        national_id: str = "ID-E2E",
+    ) -> dict[str, Any]:
+        hold = self.request(
+            "booking",
+            "POST",
+            "/api/v1/booking/holds",
+            {
+                "event_id": event["event_id"],
+                "items": [{"ticket_type_id": event["ticket_type_id"], "quantity": 1}],
+            },
+            token=guest_token,
+        )
+        assert hold.status == 201, hold.text
+        hold_token = hold.json["hold_token"]
+        checkout = self.request(
+            "booking",
+            "POST",
+            "/api/v1/booking/checkout",
+            {
+                "hold_token": hold_token,
+                "guest": {
+                    "national_id": national_id,
+                    "email": email or unique_email("buyer"),
+                },
+            },
+            token=guest_token,
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
+        assert checkout.status == 201, checkout.text
+        return {"hold_token": hold_token, "order": checkout.json}
+
+    def wait_invoice(self, order_id: str) -> None:
+        wait_until(
+            lambda: psql(
+                "SELECT count(*) FROM billing.invoices WHERE order_id = "
+                f"{sql_literal(order_id)}::uuid"
+            ) == "1",
+            "invoice creation from order.created",
+        )
+
+    def start_payment(self, order_id: str, amount_cents: int = 10000) -> dict[str, Any]:
+        response = self.request(
+            "billing",
+            "POST",
+            "/api/v1/billing/payments",
+            {
+                "order_id": order_id,
+                "amount_cents": amount_cents,
+                "currency_code": "KES",
+                "provider": "fake",
+                "phone": "+254700000001",
+            },
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
+        assert response.status == 202, response.text
+        return response.json
+
+    def wait_order_status(self, order_id: str, status: str, timeout: float = 30.0) -> dict[str, Any]:
+        response = wait_until(
+            lambda: (lambda r: r.json if r.status == 200 and r.json.get("status") == status else None)(
+                self.request("booking", "GET", f"/api/v1/booking/orders/{order_id}")
+            ),
+            f"order {order_id} status {status}",
+            timeout=timeout,
+        )
+        return response
+
+    def wait_ticket(self, order_id: str, timeout: float = 30.0) -> tuple[str, str]:
+        def query() -> tuple[str, str] | None:
+            rows = psql(
+                "SELECT ticket_id::text || '|' || code FROM ticketing.tickets WHERE order_id = "
+                f"{sql_literal(order_id)}::uuid ORDER BY created_at LIMIT 1"
+            )
+            if not rows:
+                return None
+            ticket_id, code = rows.split("|", 1)
+            return ticket_id, code
+
+        return wait_until(query, f"ticket issued for order {order_id}", timeout=timeout)
 
     def wait_notification_sent(self, template: str, status: str = "sent") -> None:
         wait_until(

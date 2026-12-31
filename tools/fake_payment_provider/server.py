@@ -97,6 +97,7 @@ class WebhookScheduler:
                 result = "failed"
             else:
                 result = "succeeded"
+            self.store.set_payment_status(payment_ref, result)
 
             # Build payload
             payload = {
@@ -178,6 +179,8 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
     scheduler: WebhookScheduler = None  # type: ignore
     default_callback_url: str = ""
     default_mode: str = "success"
+    default_delay_ms: int = 0
+    default_duplicate_count: int = 1
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: N802
         logger.debug(fmt, *args)
@@ -201,6 +204,10 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if self.path == "/health":
             self._write_json(200, {"status": "ok"})
+            return
+
+        if self.path == "/v1/config":
+            self._write_json(200, self._config())
             return
 
         # Status query for reconciliation
@@ -229,6 +236,10 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
 
     # --- POST /v1/payments ---
     def do_POST(self) -> None:  # noqa: N802
+        if self.path == "/v1/config":
+            self._handle_config(self._read_body())
+            return
+
         if self.path == "/v1/payments":
             body = self._read_body()
             self._handle_payment(body)
@@ -241,14 +252,35 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
 
         self._write_json(404, {"error": "not found"})
 
+    def _config(self) -> Dict[str, Any]:
+        return {
+            "default_mode": self.default_mode,
+            "default_delay_ms": self.default_delay_ms,
+            "default_duplicate_count": self.default_duplicate_count,
+        }
+
+    def _handle_config(self, body: Dict[str, Any]) -> None:
+        cls = self.__class__
+        if "default_mode" in body:
+            cls.default_mode = str(body["default_mode"])
+        if "delay_ms" in body:
+            cls.default_delay_ms = int(body["delay_ms"])
+        if "duplicate_count" in body:
+            cls.default_duplicate_count = int(body["duplicate_count"])
+        if body.get("reset"):
+            with self.store._lock:
+                self.store.payments.clear()
+                self.store.refunds.clear()
+        self._write_json(200, self._config())
+
     def _handle_payment(self, body: Dict[str, Any]) -> None:
         # Extract configuration (per-request overrides default)
         mode = body.get("mode", self.default_mode)
         amount_cents = int(body.get("amount_cents", 0))
         currency_code = body.get("currency_code", "KES")
         callback_url = body.get("callback_url") or self.default_callback_url
-        duplicate_count = int(body.get("duplicate_count", 1))
-        delay_ms = int(body.get("delay_ms", 0))
+        duplicate_count = int(body.get("duplicate_count", self.default_duplicate_count))
+        delay_ms = int(body.get("delay_ms", self.default_delay_ms))
         slow_response_ms = int(body.get("slow_response_ms", 0))
         secret = body.get("secret")
 
@@ -353,6 +385,8 @@ def create_server(
     default_secret: str = "fake-secret",
     default_callback_url: str = "http://localhost:8081/api/v1/billing/callbacks/fake",
     default_mode: str = "success",
+    default_delay_ms: int = 0,
+    default_duplicate_count: int = 1,
 ) -> ThreadingHTTPServer:
     """Create and configure the threaded HTTP server."""
     store = PaymentStore()
@@ -366,6 +400,8 @@ def create_server(
             "scheduler": scheduler,
             "default_callback_url": default_callback_url,
             "default_mode": default_mode,
+            "default_delay_ms": default_delay_ms,
+            "default_duplicate_count": default_duplicate_count,
         },
     )
 

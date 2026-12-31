@@ -121,6 +121,8 @@ docker compose -f infra/compose.yaml --profile tools up
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Liveness check. |
+| `GET` | `/v1/config` | Current default mode/delay/duplicate settings. |
+| `POST` | `/v1/config` | Test control: set default mode, delay_ms, duplicate_count, and reset store. |
 | `POST` | `/v1/payments` | Create a pending payment; webhook fires after `delay_ms`. |
 | `GET` | `/v1/payments` | List all payments. |
 | `GET` | `/v1/payments/{ref}/status` | Status query for reconciliation. |
@@ -177,29 +179,47 @@ Stdlib only (uses `concurrent.futures`).
 
 | Scenario | Invariant verified | Description |
 |---|---|---|
-| `booking500` | No overselling | 500 parallel buyers compete for 50 seats; asserts exactly 50 hold successes. |
-| `ticket20` | Single entry | 20 gates scan the same ticket code; asserts exactly 1 admission. |
-| `notif_storm` | Priority queue | Thousands of cancellation notices alongside priority OTPs; asserts OTP p99 < bulk p99. |
+| `booking500` | No overselling | 500 unique guests compete for 50 seats; asserts exactly 50 hold successes. |
+| `ticket20` | Single entry | 20 assigned gate staff scan one ticket code; asserts exactly 1 admission. |
+| `notif_storm` | Priority queue | 1,000 cancellation recipients alongside 50 priority OTPs; asserts OTP p99 < bulk p99. |
 
 ### Usage
+
+Local stack tests expect PostgreSQL, Redis, RabbitMQ, and all services on direct local
+ports (`8081`-`8086`, `8091`). The CLI prepares the needed event, guest tokens, staff
+token, ticket, and notification recipients before running scenarios.
 
 ```bash
 # Run a single scenario
 cd tools
-python -m load_tests --scenario booking500 --base-url http://localhost:8080
+python -m load_tests --scenario booking500
 
 # Run all scenarios
+cd tools
+python -m load_tests --scenario all
+
+# Optional: one gateway URL for all services
+cd tools
 python -m load_tests --scenario all --base-url http://localhost:8080
 
-# JSON output (for CI reporting)
-python -m load_tests --scenario booking500 --base-url http://localhost:8080 --json
-
-# Output includes:
-#   - pass/fail assertion for each scenario
-#   - latency percentiles (p50, p90, p99, min, max)
-#   - error distribution
-#   - total duration
+# JSON output
+cd tools
+python -m load_tests --scenario booking500 --json
 ```
 
+The notification storm scenario seeds `notifications.recipient_links`, publishes through
+the RabbitMQ management API, and measures delivery latency from `notifications.deliveries`.
+Local stack bulk throttle defaults to 10 deliveries/s; tests can override
+`NOTIFICATIONS_BULK_RATE_PER_SECOND` for faster feedback.
+
+**Output includes:**
+- pass/fail assertion for each scenario
+- latency percentiles (p50/p90/p99/min/max)
+- error distribution
+- total duration
+
 **Exit code:** 0 if all assertions pass, 1 if any assertion fails.
+
+See [`tools/load_tests/BASELINE.md`](load_tests/BASELINE.md) for the recorded local
+baseline on a 4-core i5 / 8 GB RAM laptop.
 

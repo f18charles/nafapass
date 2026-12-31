@@ -42,6 +42,7 @@ class Stack:
         self.log_dir = Path(tempfile.gettempdir()) / "nafapass-e2e-logs"
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.processes: list[tuple[str, subprocess.Popen[bytes], IO[bytes]]] = []
+        self.specs: dict[str, tuple[list[str], Path, dict[str, str]]] = {}
 
     def start(self) -> None:
         if os.environ.get("E2E_USE_RUNNING") == "1":
@@ -95,6 +96,24 @@ class Stack:
         )
         redis_flushall()
         self.rabbit.purge_known()
+        self.client.configure_fake(mode="success", delay_ms=0, duplicate_count=1, reset=True)
+
+    def restart_service(self, name: str) -> None:
+        spec = self.specs[name]
+        for index, (proc_name, process, log) in enumerate(self.processes):
+            if proc_name != name:
+                continue
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+            log.close()
+            self.processes.pop(index)
+            break
+        self._start_service(name, spec[0], spec[1], spec[2])
+        self._wait_service(name, "/health/ready")
 
     def _start_infra(self) -> None:
         _run(["docker", "compose", "-f", "infra/compose.yaml", "up", "-d", "postgres", "redis", "rabbitmq"])
@@ -186,6 +205,7 @@ class Stack:
         self.processes.append(("fake", process, log))
 
     def _start_service(self, name: str, command: list[str], cwd: Path, env: dict[str, str]) -> None:
+        self.specs[name] = (command, cwd, env)
         log = open(self.log_dir / f"{name}.log", "wb")
         full_env = os.environ.copy()
         full_env.update(env)
@@ -290,6 +310,7 @@ class Stack:
                 "DATABASE_URL": "postgres://notifications_user:notifications_user_pw@localhost:5432/nafapass",
                 "NOTIFICATIONS_TICKET_LINK_BASE_URL": "http://127.0.0.1:8085/api/v1/ticketing/tickets",
                 "NOTIFICATIONS_DISPATCH_POLL_MS": "200",
+                "NOTIFICATIONS_BULK_RATE_PER_SECOND": "200",
             }
         )
         return env
@@ -305,16 +326,18 @@ class Stack:
             "fake": "/health",
         }
         for name, path in checks.items():
-            deadline = time.monotonic() + 120
-            while time.monotonic() < deadline:
-                response = http_request("GET", self.urls[name] + path, timeout=2)
-                if response.status == 200:
-                    break
-                time.sleep(0.5)
-            else:
-                log_path = self.log_dir / f"{name}.log"
-                tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
-                raise RuntimeError(f"{name} did not become ready\n{tail}")
+            self._wait_service(name, path)
+
+    def _wait_service(self, name: str, path: str, timeout: float = 120.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            response = http_request("GET", self.urls[name] + path, timeout=2)
+            if response.status == 200:
+                return
+            time.sleep(0.5)
+        log_path = self.log_dir / f"{name}.log"
+        tail = log_path.read_text(errors="replace")[-2000:] if log_path.exists() else ""
+        raise RuntimeError(f"{name} did not become ready\n{tail}")
 
     def health_summary(self) -> str:
         return ", ".join(f"{name}={url}" for name, url in self.urls.items())

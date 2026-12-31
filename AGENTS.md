@@ -4,9 +4,8 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M6, Notifications: worker scaffold, schema migrations, templates, delivery status,
-dispatch, deduplication, retry/DLQ, priority throttling, expiry, redaction, bounce
-handling, and guest SMS fallback.
+M8, Hardening and load testing: contract tests, thin-path and full paid-flow E2E,
+cancellation and resilience scenarios, and concurrency/load baselines.
 Update this section at each milestone.
 
 ## Read before changing anything
@@ -105,9 +104,18 @@ gofmt -l .
 go run ./cmd/worker
 ```
 
+Platform tests (`tests/`, runs all services locally):
+
+```bash
+python -m pytest tests -q
+python -m ruff check tests tools/load_tests tools/fake_payment_provider
+cd tools && python -m load_tests --scenario all
+```
+
 Integration tests expect PostgreSQL, Redis, and RabbitMQ on localhost.
 Billing tests need PostgreSQL, RabbitMQ, and Python 3 for `tools/fake_payment_provider`;
 tests spawn the fake provider on a free port. Notifications tests need PostgreSQL and
 RabbitMQ and use in-process fake email/SMS adapters. Events tests need PostgreSQL and
 RabbitMQ; Ticketing tests need PostgreSQL and RabbitMQ; Booking tests need PostgreSQL,
-Redis, and RabbitMQ.
+Redis, and RabbitMQ. Platform E2E tests build or reuse service artifacts, start all
+services on local ports, and reset schemas/data between cases.
