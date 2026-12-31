@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Hygiene checks for monorepo CI.
 
@@ -14,8 +13,6 @@ Exit code: 0 if all checks pass, non-zero on any failure.
 
 import sys
 from pathlib import Path
-from typing import List, Tuple
-
 
 ROOT = Path(__file__).parent.parent.parent
 
@@ -47,7 +44,7 @@ REQUIRED_SERVICE_FILES = [
 ]
 
 
-def find_secret_files() -> List[Path]:
+def find_secret_files() -> list[Path]:
     """Find files matching secret patterns."""
     found = []
     for pattern in SECRET_PATTERNS:
@@ -60,7 +57,7 @@ def find_secret_files() -> List[Path]:
     return found
 
 
-def check_service_files() -> List[Tuple[str, str]]:
+def check_service_files() -> list[tuple[str, str]]:
     """Check each service has required files. Returns list of (service, missing_file)."""
     missing = []
     services_dir = ROOT / "services"

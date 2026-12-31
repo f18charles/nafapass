@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Contract validation for monorepo CI.
 
@@ -10,19 +9,29 @@ Usage:
 Exit code: 0 if all valid, non-zero on any failure.
 """
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
-
 
 ROOT = Path(__file__).parent.parent.parent
 
 
-def run_cmd(cmd: List[str], cwd: Path = None) -> subprocess.CompletedProcess:
+def run_cmd(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Run command and return result. Returns a sentinel if the tool is missing."""
+    resolved = shutil.which(cmd[0])
+    if resolved is None:
+        sentinel = subprocess.CompletedProcess(cmd, 127, stdout="", stderr=f"{cmd[0]} not found")
+        return sentinel
+    actual_cmd = [resolved, *cmd[1:]]
     try:
-        return subprocess.run(cmd, cwd=cwd or ROOT, capture_output=True, text=True)
+        return subprocess.run(
+            actual_cmd,
+            check=False,
+            cwd=cwd or ROOT,
+            capture_output=True,
+            text=True,
+        )
     except FileNotFoundError:
         sentinel = subprocess.CompletedProcess(cmd, 127, stdout="", stderr=f"{cmd[0]} not found")
         return sentinel
@@ -39,7 +48,16 @@ def validate_openapi() -> bool:
     for spec_file in spec_dir.glob("*.yaml"):
         print(f"Validating {spec_file.name}...")
         # Try spectral first
-        spectral_result = run_cmd(["npx", "spectral", "lint", str(spec_file)])
+        spectral_result = run_cmd(
+            [
+                "npx",
+                "spectral",
+                "lint",
+                "--ruleset",
+                str(ROOT / ".spectral.yaml"),
+                str(spec_file),
+            ]
+        )
         if spectral_result.returncode == 127:
             print(f"  SKIP: spectral not available; {spec_file.name} not linted")
             continue
@@ -99,7 +117,18 @@ def validate_json_schemas() -> bool:
     for schema_file in schema_dir.glob("*.json"):
         print(f"Validating {schema_file.name}...")
         # Validate schema structure
-        result = run_cmd(["npx", "ajv", "compile", "-s", str(schema_file)])
+        result = run_cmd(
+            [
+                "npx",
+                "ajv",
+                "compile",
+                "--spec=draft2020",
+                "-c",
+                "ajv-formats",
+                "-s",
+                str(schema_file),
+            ]
+        )
         if result.returncode == 127:
             print(f"  SKIP: ajv not available; {schema_file.name} not compiled")
             continue
