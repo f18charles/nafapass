@@ -16,6 +16,8 @@ pub struct Config {
     pub auth_jwt_hmac_secret: Option<String>,
     pub auth_issuer: Option<String>,
     pub ticket_hmac_secret: Option<String>,
+    pub checkin_rate_limit_max: u64,
+    pub checkin_rate_limit_window_secs: i64,
 }
 
 impl Config {
@@ -42,12 +44,20 @@ impl Config {
             auth_jwt_hmac_secret,
             auth_issuer: optional("AUTH_ISSUER"),
             ticket_hmac_secret: optional("TICKET_LINK_HMAC_SECRET"),
+            checkin_rate_limit_max: parse_u64("CHECKIN_RATE_LIMIT_MAX", 10)?,
+            checkin_rate_limit_window_secs: parse_u64("CHECKIN_RATE_LIMIT_WINDOW_SECS", 60)? as i64,
         })
     }
 
     pub fn validate(&self) -> Result<()> {
         if self.outbox_poll_ms == 0 {
             bail!("OUTBOX_POLL_MS must be positive");
+        }
+        if self.checkin_rate_limit_max == 0 {
+            bail!("CHECKIN_RATE_LIMIT_MAX must be positive");
+        }
+        if self.checkin_rate_limit_window_secs <= 0 {
+            bail!("CHECKIN_RATE_LIMIT_WINDOW_SECS must be positive");
         }
         Ok(())
     }

@@ -1,15 +1,21 @@
-use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 use crate::adapters::{broker, postgres};
-use crate::error::CodedError;
+use crate::app::check_in::{self, CheckInInput};
+use crate::domain::code;
+use crate::error::{AppError, CodedError};
 use crate::state::AppState;
-use crate::telemetry::request_middleware;
+use crate::telemetry::{request_middleware, RequestId};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -19,6 +25,11 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/ticketing/health/live", get(live))
         .route("/api/v1/ticketing/health/ready", get(ready))
         .route("/api/v1/ticketing/metrics", get(metrics))
+        .route("/api/v1/ticketing/check-in", post(check_in_handler))
+        .route(
+            "/api/v1/ticketing/gates/dashboard",
+            get(gate_dashboard_handler),
+        )
         .layer(middleware::from_fn(request_middleware))
         .with_state(state)
 }
@@ -43,11 +54,126 @@ async fn metrics(State(state): State<AppState>) -> Response {
     state.metrics.render().into_response()
 }
 
-#[allow(dead_code)]
-async fn not_found(_request: Request) -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        Json(json!({ "code": "ticketing.not_found" })),
+fn error_response(error: CodedError, request_id: &str) -> Response {
+    let (status, body) = error.into_envelope(request_id);
+    (status, body).into_response()
+}
+
+fn staff_id_from_subject(subject: &str) -> Result<Uuid, CodedError> {
+    Uuid::parse_str(subject).map_err(|_| {
+        AppError::with_code("ticketing.invalid_token")
+            .unauthorized("token subject is not a user id")
+    })
+}
+
+fn client_ip(headers: &HeaderMap) -> String {
+    headers
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            headers
+                .get("x-real-ip")
+                .and_then(|value| value.to_str().ok())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        })
+        .unwrap_or("")
+        .to_string()
+}
+
+fn request_hash(event_id: Uuid, code: &str) -> Vec<u8> {
+    let normalized = code::normalize(code);
+    let mut hasher = Sha256::new();
+    hasher.update(event_id.as_bytes());
+    hasher.update(b":");
+    hasher.update(normalized.as_bytes());
+    hasher.finalize().to_vec()
+}
+
+#[derive(Debug, Deserialize)]
+struct CheckInRequest {
+    code: String,
+    event_id: Uuid,
+}
+
+async fn check_in_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let auth = match state.auth.authenticate(&headers).await {
+        Ok(auth) => auth,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    let idempotency_key = match headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(key) => key.to_string(),
+        None => {
+            let error = AppError::with_code("ticketing.idempotency_key_required")
+                .validation("Idempotency-Key header is required");
+            return error_response(error, &request_id.0);
+        }
+    };
+    let request: CheckInRequest = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => {
+            let error =
+                AppError::with_code("ticketing.invalid_request").validation(error.to_string());
+            return error_response(error, &request_id.0);
+        }
+    };
+    let staff_id = match staff_id_from_subject(&auth.subject) {
+        Ok(staff_id) => staff_id,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    let hash = request_hash(request.event_id, &request.code);
+    match check_in::check_in(
+        &state,
+        CheckInInput {
+            code: request.code,
+            event_id: request.event_id,
+            idempotency_key,
+            request_hash: hash,
+            staff_id,
+            client_ip: client_ip(&headers),
+        },
     )
-        .into_response()
+    .await
+    {
+        Ok(response) => (StatusCode::OK, Json(response)).into_response(),
+        Err(error) => error_response(error, &request_id.0),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DashboardQuery {
+    event_id: Uuid,
+}
+
+async fn gate_dashboard_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+    Query(query): Query<DashboardQuery>,
+) -> Response {
+    let auth = match state.auth.authenticate(&headers).await {
+        Ok(auth) => auth,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    let staff_id = match staff_id_from_subject(&auth.subject) {
+        Ok(staff_id) => staff_id,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    match check_in::gate_dashboard(&state, staff_id, query.event_id).await {
+        Ok(dashboard) => (StatusCode::OK, Json(dashboard)).into_response(),
+        Err(error) => error_response(error, &request_id.0),
+    }
 }
