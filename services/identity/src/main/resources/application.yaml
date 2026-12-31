@@ -1,0 +1,57 @@
+server:
+  port: ${IDENTITY_HTTP_PORT:8082}
+
+spring:
+  application:
+    name: identity
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/nafapass?currentSchema=identity}
+    username: ${DATABASE_USER:identity_user}
+    password: ${DATABASE_PASSWORD:identity_user_pw}
+    hikari:
+      maximum-pool-size: 5
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: identity
+  flyway:
+    enabled: true
+    locations: filesystem:${MIGRATIONS_DIR:migrations}
+    schemas: identity
+    default-schema: identity
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  main:
+    banner-mode: off
+
+identity:
+  issuer: ${AUTH_ISSUER:nafapass-identity}
+  rabbitmq-url: ${RABBITMQ_URL:amqp://guest:guest@localhost:5672/%2f}
+  rabbitmq-exchange: ${RABBITMQ_EXCHANGE:.events}
+  outbox-poll-ms: ${OUTBOX_POLL_MS:500}
+  jwt:
+    current-private-key-pem: ${IDENTITY_SIGNING_CURRENT_PRIVATE_KEY:}
+    current-private-key-file: ${IDENTITY_SIGNING_CURRENT_PRIVATE_KEY_FILE:}
+    previous-public-key-pems: ${IDENTITY_SIGNING_PREVIOUS_PUBLIC_KEYS:}
+    previous-public-key-files: ${IDENTITY_SIGNING_PREVIOUS_PUBLIC_KEYS_FILES:}
+    session-ttl: ${IDENTITY_SESSION_TTL:PT15M}
+    guest-ttl: ${IDENTITY_GUEST_TTL:PT15M}
+  password:
+    bcrypt-strength: ${IDENTITY_BCRYPT_STRENGTH:12}
+  otp:
+    ttl: ${IDENTITY_OTP_TTL:PT5M}
+    max-attempts: ${IDENTITY_OTP_MAX_ATTEMPTS:3}
+    phone-limit: ${IDENTITY_OTP_PHONE_LIMIT:5}
+    phone-window: ${IDENTITY_OTP_PHONE_WINDOW:PT10M}
+    ip-limit: ${IDENTITY_OTP_IP_LIMIT:20}
+    ip-window: ${IDENTITY_OTP_IP_WINDOW:PT10M}
+    spend-cap: ${IDENTITY_OTP_SPEND_CAP:200}
+    spend-window: ${IDENTITY_OTP_SPEND_WINDOW:P1D}
+  reset-token-ttl: ${IDENTITY_RESET_TOKEN_TTL:PT15M}
+  email-verification-ttl: ${IDENTITY_EMAIL_VERIFICATION_TTL:PT24H}
