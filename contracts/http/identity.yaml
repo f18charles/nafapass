@@ -25,6 +25,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegisterResponse'
+        '400':
+          description: Invalid request (for example invalid email or phone format).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           description: Email already in use (same message for any case variant).
           content:
@@ -56,6 +62,35 @@ paths:
                 $ref: '#/components/schemas/SignInResponse'
         '401':
           description: Bad credentials (same message for unknown email or wrong password).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Email address is not verified yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /email/verify:
+    post:
+      summary: Consume the single-use email verification token.
+      operationId: verifyEmail
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '204':
+          description: Email verified.
+        '400':
+          description: Token invalid, expired or already used.
           content:
             application/json:
               schema:
@@ -157,6 +192,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /account/phone/verify:
+    post:
+      summary: Verify and attach a canonical phone number to the signed-in account.
+      description: >
+        Consumes a guest OTP code for the supplied phone number. Past guest orders
+        are never linked until this call succeeds. Cross-service order linking is
+        deferred until Booking exposes a linking contract.
+      operationId: verifyAccountPhone
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                code:
+                  type: string
+      responses:
+        '204':
+          description: Phone verified and stored on the account.
+        '400':
+          description: Code wrong, expired, already used, or phone invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /account/phone:
+    post:
+      summary: Set the account's canonical phone number as unverified.
+      description: Stores an unverified phone so registration can later prove ownership via OTP.
+      operationId: setAccountPhone
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+      responses:
+        '204':
+          description: Phone stored as unverified.
+        '400':
+          description: Phone invalid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /.well-known/jwks.json:
     get:
       summary: Publish current and previous signing keys during rotation.
@@ -176,8 +274,13 @@ paths:
                       additionalProperties: true
   /admin/organisers/approve:
     post:
-      summary: Admin decision to approve an organiser.
+      summary: Admin decision to approve or reject an organiser organisation.
+      description: >
+        The verification RPC CheckOrganiserApproval keys on org_id, so the admin
+        decision also keys on org_id. A rejected organisation cannot publish.
       operationId: approveOrganiser
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
       requestBody:
@@ -186,20 +289,77 @@ paths:
           application/json:
             schema:
               type: object
-              required: [user_id]
+              required: [org_id, decision]
               properties:
-                user_id:
+                org_id:
                   type: string
                   format: uuid
+                decision:
+                  type: string
+                  enum: [approve, reject]
       responses:
         '204':
-          description: Approved.
+          description: Decision recorded.
         '403':
           description: Caller is not an admin.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '404':
+          description: Organisation not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organisations:
+    post:
+      summary: Create an organisation with the caller as owner (pending approval).
+      operationId: createOrganisation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '201':
+          description: Organisation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organisation'
+        '400':
+          description: Invalid request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      summary: List organisations where the caller is an active member.
+      operationId: listOrganisations
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Caller's organisations.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organisation'
   /organisations/{org_id}/members:
     post:
       summary: Add a member to an organisation.
@@ -267,6 +427,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     RequestId:
       name: X-Request-Id
@@ -276,6 +441,18 @@ components:
         type: string
         format: uuid
   schemas:
+    Organisation:
+      type: object
+      required: [org_id, name, status]
+      properties:
+        org_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected]
     RegisterRequest:
       type: object
       required: [email, password]
@@ -286,6 +463,10 @@ components:
         password:
           type: string
           format: password
+        phone:
+          type: string
+          description: Optional phone number, stored canonicalised and unverified.
+          example: "0712345678 or +254712345678"
     RegisterResponse:
       type: object
       properties:
@@ -304,6 +485,13 @@ components:
         password:
           type: string
           format: password
+        org_id:
+          type: string
+          format: uuid
+          description: >
+            Optional active organisation to bind to the token's org_id claim.
+            When omitted, a single active membership is selected automatically;
+            multiple active memberships leave org_id unset until sign-in selects one.
     SignInResponse:
       type: object
       properties:

@@ -60,6 +60,42 @@ Protobuf files remain the canonical message contracts. Until gRPC transport is a
 Events clients use these HTTP adapters. Field names and semantics must match the Protobuf
 definitions.
 
+### Identity RPC semantics (M4)
+
+- `CheckOrganiserApproval`: keyed by `org_id`. `approved` is true only when the
+  organisation status is `approved`. `active_member` is true when the organisation has
+  at least one active member. `role` is the highest active member role
+  (`owner`, `organiser`, `staff`) or empty when none exists.
+- `VerifyStaff`: `verified` is true only when `user_id` is an active member of an
+  approved organisation `org_id`. `active_member` reflects active membership. `role`
+  is that membership role.
+- Unknown but well-formed IDs return `200` with false booleans and an empty role.
+
+### Identity JWT and JWKS claims (M4)
+
+- Issuer: `nafapass-identity` (configurable as `AUTH_ISSUER`; services may validate it).
+- Algorithm: RS256 with `kid` header equal to the current key's kid.
+- JWKS path: `GET /api/v1/identity/.well-known/jwks.json`. RSA keys expose `kty`, `kid`,
+  `n`, `e` (base64url). During rotation the set contains the current public key plus
+  every previous public key still in the overlap window.
+- Session token claims: `iss`, `sub` (user UUID), `exp`, `iat`, `kind: "session"`,
+  `sid` (Redis session id), optional `org_id` (UUID), optional `phone` (canonical
+  E.164-ish `+254...`) when verified.
+- Guest token claims: `iss`, `sub` (canonical phone), `exp`, `iat`, `kind: "guest"`,
+  `phone` (canonical). Guest tokens never carry `org_id` or `sid` and bind to exactly
+  one canonical phone number.
+- Multi-organisation users: `POST /sign-in` accepts optional `org_id`. If present it
+  must be an active membership. If absent, exactly one active membership is selected;
+  zero or multiple active memberships leave `org_id` unset. Events requires `org_id`,
+  so multi-organisation users must supply it.
+
+### `message.requested` expiry convention (M4)
+
+- `data.expires_at` is required (ISO-8601 UTC) for every `message.requested`.
+  Notifications must drop messages whose `expires_at` is already past.
+- Template payloads carry the code or single-use link for delivery. Services must never
+  log payloads.
+
 ## 3. Asynchronous event schemas (`contracts/events/`)
 
 One versioned JSON Schema per message. Every schema wraps its payload in a standard envelope:

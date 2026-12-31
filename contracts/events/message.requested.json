@@ -13,12 +13,13 @@
     "aggregate_version": { "type": "integer" },
     "data": {
       "type": "object",
-      "required": ["recipient", "channel", "template", "payload"],
+      "required": ["recipient", "channel", "template", "payload", "expires_at"],
       "properties": {
         "recipient": { "type": "string" },
         "channel": { "type": "string", "enum": ["email", "sms"] },
         "template": { "type": "string" },
-        "payload": { "type": "object", "additionalProperties": true }
+        "payload": { "type": "object", "additionalProperties": true },
+        "expires_at": { "type": "string", "format": "date-time" }
       }
     }
   }
