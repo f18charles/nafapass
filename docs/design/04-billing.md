@@ -53,7 +53,9 @@ D -- yes --> F[Void tickets] --> G([Mark order refunded])
 flowchart TD
 A([Event completed]) --> B{Disputes or refunds open?}
 B -- yes --> C[Wait]
-B -- no --> D[Gross less refunds and fee] --> E[Admin approves] --> F([Pay organiser])
+B -- no --> D[Gross less refunds and 10% fee] --> E[Admin approves] --> F([Pay organiser])
 ```
+
+The platform takes 10% of gross ticket sales less refunds. The organiser bears the fee, which is deducted from the payout. The buyer pays the listed ticket price (ADR 024).
 
 [Back to Billing](#billing) | [Overview](./00-overview.md)
