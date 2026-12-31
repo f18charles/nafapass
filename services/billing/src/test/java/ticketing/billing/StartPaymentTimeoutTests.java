@@ -18,6 +18,7 @@ import ticketing.billing.adapter.persistence.PaymentRepository;
 import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
 import ticketing.billing.adapter.provider.ProviderException;
+import ticketing.billing.app.HandleCallback;
 import ticketing.billing.app.IdempotencyGuard;
 import ticketing.billing.app.PaymentResponse;
 import ticketing.billing.app.StartPayment;
@@ -54,7 +55,7 @@ class StartPaymentTimeoutTests {
         BillingProperties properties = new BillingProperties();
         properties.setCallbackUrl("http://callback");
         StartPayment service = new StartPayment(
-            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper()
+            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper(), mock(HandleCallback.class)
         );
         StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
         PaymentResponse response = service.start(request, "key-1", Instant.now());
