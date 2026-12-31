@@ -47,6 +47,20 @@ pub async fn handle_order_paid(
     request_id: Option<Uuid>,
     data: OrderPaidData,
 ) -> Result<IssueOutcome, CodedError> {
+    handle_order_paid_with_generator(state, message_id, request_id, data, code::generate).await
+}
+
+#[doc(hidden)]
+pub async fn handle_order_paid_with_generator<F>(
+    state: &AppState,
+    message_id: Uuid,
+    request_id: Option<Uuid>,
+    data: OrderPaidData,
+    mut next_code: F,
+) -> Result<IssueOutcome, CodedError>
+where
+    F: FnMut() -> String,
+{
     let mut tx = state.pool.begin().await.map_err(db_error)?;
     if !postgres::insert_inbox(&mut tx, message_id, "ticketing.order_paid_consumer")
         .await
@@ -136,7 +150,7 @@ pub async fn handle_order_paid(
             let mut inserted = false;
             for _ in 0..CODE_ATTEMPTS {
                 let ticket_id = Uuid::new_v4();
-                let ticket_code = code::generate();
+                let ticket_code = next_code();
                 let row: Option<Uuid> = sqlx::query_scalar(
                     "INSERT INTO tickets \
                      (ticket_id, order_id, event_id, ticket_type_id, seat_no, code, status) \
