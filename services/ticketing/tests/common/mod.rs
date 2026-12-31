@@ -269,6 +269,7 @@ impl TestContext {
                     quantity: *quantity,
                 })
                 .collect(),
+            recipient: None,
         };
         issue_tickets::handle_order_paid(&self.state, Uuid::new_v4(), None, data)
             .await

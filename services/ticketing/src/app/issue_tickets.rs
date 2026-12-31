@@ -18,10 +18,20 @@ pub struct OrderItem {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct Recipient {
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub phone: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct OrderPaidData {
     pub order_id: Uuid,
     pub event_id: Uuid,
     pub items: Vec<OrderItem>,
+    #[serde(default)]
+    pub recipient: Option<Recipient>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -213,12 +223,23 @@ where
                 })
             })
             .collect();
+        let mut issued_data = json!({
+            "order_id": data.order_id,
+            "event_id": data.event_id,
+            "tickets": tickets,
+        });
+        if let Some(recipient) = &data.recipient {
+            issued_data["recipient"] = json!({
+                "email": recipient.email,
+                "phone": recipient.phone,
+            });
+        }
         let envelope = EventEnvelope::new(
             "tickets.issued",
             data.order_id.to_string(),
             Some(1),
             request_id,
-            json!({ "order_id": data.order_id, "tickets": tickets }),
+            issued_data,
         );
         let headers = json!({ "request_id": request_id.map(|id| id.to_string()) });
         let payload = serde_json::to_value(&envelope)

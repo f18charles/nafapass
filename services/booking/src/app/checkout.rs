@@ -302,6 +302,13 @@ async fn persist_order(
                 })
             })
             .collect();
+        let mut recipient = serde_json::Map::new();
+        if !guest_email.is_empty() {
+            recipient.insert("email".to_string(), json!(guest_email));
+        }
+        if !holder_phone.is_empty() {
+            recipient.insert("phone".to_string(), json!(holder_phone));
+        }
         let envelope = EventEnvelope::new(
             "order.paid",
             order_id.to_string(),
@@ -311,6 +318,7 @@ async fn persist_order(
                 "order_id": order_id,
                 "event_id": hold.event_id,
                 "items": item_values,
+                "recipient": recipient,
             }),
         );
         postgres::insert_outbox(

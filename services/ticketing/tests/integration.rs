@@ -67,6 +67,7 @@ async fn order_paid_twice_issues_same_tickets_as_once() {
             ticket_type_id,
             quantity: 1,
         }],
+        recipient: None,
     };
     let a = issue_tickets::handle_order_paid(&ctx.state, message_id, None, data.clone())
         .await
@@ -138,6 +139,7 @@ async fn code_collision_triggers_regeneration() {
             ticket_type_id: Uuid::new_v4(),
             quantity: 1,
         }],
+        recipient: None,
     };
     let mut codes = vec!["AAAAAAAAAAAA".to_string(), "BBBBBBBBBBBB".to_string()].into_iter();
     let outcome = issue_tickets::handle_order_paid_with_generator(

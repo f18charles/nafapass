@@ -2,9 +2,9 @@ openapi: 3.1.0
 info:
   title: Notifications Service API
   version: 1.0.0
-  description: Health and delivery status endpoints.
+  description: Health, metrics, and delivery status endpoints.
 servers:
-  - url: /api/v1/notifications
+  - url: /
 paths:
   /health/live:
     get:
@@ -13,6 +13,21 @@ paths:
       responses:
         '200':
           description: Alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/notifications/health/live:
+    get:
+      summary: Prefixed liveness probe.
+      operationId: getPrefixedLive
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
   /health/ready:
     get:
       summary: Readiness probe.
@@ -20,9 +35,61 @@ paths:
       responses:
         '200':
           description: Ready.
-  /deliveries/{delivery_id}:
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Dependency unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/notifications/health/ready:
     get:
-      summary: Check delivery status of a message.
+      summary: Prefixed readiness probe.
+      operationId: getPrefixedReady
+      responses:
+        '200':
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Dependency unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /metrics:
+    get:
+      summary: Prometheus metrics.
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Prometheus text exposition.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/v1/notifications/metrics:
+    get:
+      summary: Prefixed Prometheus metrics.
+      operationId: getPrefixedMetrics
+      responses:
+        '200':
+          description: Prometheus text exposition.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/v1/notifications/deliveries/{delivery_id}:
+    get:
+      summary: Check redacted delivery status of a message.
+      description: >
+        Unauthenticated lookup by opaque delivery UUID. The response never includes
+        the full recipient address or the rendered message payload.
       operationId: getDeliveryStatus
       parameters:
         - name: delivery_id
@@ -38,19 +105,19 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  id:
-                    type: string
-                    format: uuid
-                  channel:
-                    type: string
-                    enum: [email, sms]
-                  status:
-                    type: string
-                    enum: [pending, sent, failed, dlq]
-                  attempts:
-                    type: integer
+                $ref: '#/components/schemas/DeliveryStatus'
+        '400':
+          description: Invalid delivery id.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Delivery not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   parameters:
     RequestId:
@@ -61,6 +128,51 @@ components:
         type: string
         format: uuid
   schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+    DeliveryStatus:
+      type: object
+      required: [id, channel, status, attempts, bounced, recipient_redacted, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum: [email, sms]
+        status:
+          type: string
+          enum: [pending, sent, failed, dlq, bounced, expired]
+        attempts:
+          type: integer
+          minimum: 0
+        bounced:
+          type: boolean
+        bounce_reason:
+          type: [string, "null"]
+        recipient_redacted:
+          type: string
+          description: Masked recipient address; never the full email or phone number.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        next_attempt_at:
+          type: [string, "null"]
+          format: date-time
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
     Error:
       type: object
       required: [code, message, request_id]
