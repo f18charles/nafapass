@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import org.hibernate.annotations.ColumnTransformer;
 
 @Entity
 @Table(name = "invoices", schema = "billing")
@@ -41,6 +42,7 @@ public class Invoice {
     private String templateVersion;
 
     @Column(nullable = false, columnDefinition = "jsonb")
+    @ColumnTransformer(write = "?::jsonb")
     private String snapshot;
 
     @Column(name = "created_at", nullable = false)
