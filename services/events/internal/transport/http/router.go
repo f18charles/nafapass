@@ -4,15 +4,20 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/f18charles/nafapass/services/events/internal/app"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 type Deps struct {
-	Ready func(context.Context) error
+	Service *app.Service
+	Auth    *AuthVerifier
+	Ready   func(context.Context) error
 }
 
 func NewRouter(deps Deps) http.Handler {
 	mux := http.NewServeMux()
+	s := &server{svc: deps.Service, auth: deps.Auth}
+
 	mux.HandleFunc("GET /health/live", live)
 	mux.HandleFunc("GET /api/v1/events/health/live", live)
 	mux.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +29,18 @@ func NewRouter(deps Deps) http.Handler {
 	metricsHandler := promhttp.Handler()
 	mux.Handle("GET /metrics", metricsHandler)
 	mux.Handle("GET /api/v1/events/metrics", metricsHandler)
+
+	mux.HandleFunc("POST /api/v1/events/events", s.createEventHandler)
+	mux.HandleFunc("GET /api/v1/events/events", s.listEventsHandler)
+	mux.HandleFunc("GET /api/v1/events/events/{event_id}", s.getEventHandler)
+	mux.HandleFunc("PATCH /api/v1/events/events/{event_id}", s.updateEventHandler)
+	mux.HandleFunc("POST /api/v1/events/events/{event_id}/publish", s.publishEventHandler)
+	mux.HandleFunc("POST /api/v1/events/events/{event_id}/cancel", s.cancelEventHandler)
+	mux.HandleFunc("POST /api/v1/events/events/{event_id}/ticket-types", s.addTicketTypeHandler)
+	mux.HandleFunc("PATCH /api/v1/events/events/{event_id}/ticket-types/{ticket_type_id}", s.updateTicketTypeHandler)
+	mux.HandleFunc("DELETE /api/v1/events/events/{event_id}/ticket-types/{ticket_type_id}", s.removeTicketTypeHandler)
+	mux.HandleFunc("POST /api/v1/events/events/{event_id}/staff", s.assignStaffHandler)
+
 	return WithRequestID(mux)
 }
 
