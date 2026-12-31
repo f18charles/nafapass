@@ -4,6 +4,9 @@ package nafapass.booking;
 
 import "google/protobuf/timestamp.proto";
 
+// Canonical message contract for Events -> Booking capacity checks.
+// Local M3 transport adapter: proto3-JSON over HTTP at
+// POST /internal/rpc/capacity-check on the Booking service.
 service BookingRpc {
   rpc CheckCapacity (CapacityCheckRequest) returns (CapacityCheckResponse);
 }

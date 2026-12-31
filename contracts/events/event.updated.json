@@ -13,12 +13,51 @@
     "aggregate_version": { "type": "integer" },
     "data": {
       "type": "object",
-      "required": ["event_id", "name", "starts_at", "ends_at"],
+      "required": [
+        "event_id",
+        "name",
+        "venue_name",
+        "starts_at",
+        "ends_at",
+        "ticket_types",
+        "staff_user_ids"
+      ],
       "properties": {
         "event_id": { "type": "string", "format": "uuid" },
         "name": { "type": "string" },
+        "venue_name": { "type": "string" },
         "starts_at": { "type": "string", "format": "date-time" },
-        "ends_at": { "type": "string", "format": "date-time" }
+        "ends_at": { "type": "string", "format": "date-time" },
+        "ticket_types": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "price_cents",
+              "currency_code",
+              "capacity",
+              "on_sale_from",
+              "on_sale_to",
+              "on_sale"
+            ],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "name": { "type": "string" },
+              "price_cents": { "type": "integer", "minimum": 0 },
+              "currency_code": { "type": "string" },
+              "capacity": { "type": "integer", "minimum": 0 },
+              "on_sale_from": { "type": "string", "format": "date-time" },
+              "on_sale_to": { "type": "string", "format": "date-time" },
+              "on_sale": { "type": "boolean" }
+            }
+          }
+        },
+        "staff_user_ids": {
+          "type": "array",
+          "items": { "type": "string", "format": "uuid" }
+        }
       }
     }
   }

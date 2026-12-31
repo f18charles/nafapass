@@ -262,6 +262,12 @@ components:
           type: string
         description:
           type: string
+        venue_name:
+          type: string
+          description: Venue name shown on tickets.
+        timezone:
+          type: string
+          description: IANA time zone name, e.g. Africa/Nairobi. Defaults to UTC.
         starts_at:
           type: string
           format: date-time
@@ -277,6 +283,12 @@ components:
           type: string
           format: uuid
         name:
+          type: string
+        description:
+          type: string
+        venue_name:
+          type: string
+        timezone:
           type: string
         status:
           type: string
