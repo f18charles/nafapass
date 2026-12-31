@@ -33,10 +33,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 try {
                     TokenService.ParsedToken parsed = tokens.verify(token, Instant.now());
                     AuthPrincipal principal = new AuthPrincipal(
-                        parsed.subject(), parsed.kind(), parsed.userId(), parsed.orgId(), parsed.phone());
+                        parsed.subject(), parsed.kind(), parsed.userId(), parsed.orgId(), parsed.phone(), parsed.admin());
                     String role = principal.isGuest() ? "ROLE_GUEST" : "ROLE_USER";
+                    List<SimpleGrantedAuthority> authorities = principal.isAdmin()
+                        ? List.of(new SimpleGrantedAuthority(role), new SimpleGrantedAuthority("ROLE_ADMIN"))
+                        : List.of(new SimpleGrantedAuthority(role));
                     var authentication = new UsernamePasswordAuthenticationToken(
-                        principal, null, List.of(new SimpleGrantedAuthority(role)));
+                        principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } catch (IllegalArgumentException ignored) {
                     SecurityContextHolder.clearContext();

@@ -12,6 +12,8 @@ message DepositCheckRequest {
 }
 
 message DepositCheckResponse {
+  // cleared is true only when state is "held" and the organiser has no unpaid shortfall.
   bool cleared = 1;
-  string state = 2; // due, pending, held, returned, applied
+  // due, pending, held, returned, applied. Unknown event returns due.
+  string state = 2;
 }

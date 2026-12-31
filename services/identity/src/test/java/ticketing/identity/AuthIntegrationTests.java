@@ -102,6 +102,21 @@ class AuthIntegrationTests {
     }
 
     @Test
+    void adminClaimIsPresentOnlyForPlatformAdmins() throws Exception {
+        String userId = registerAndVerify("admin-claim@example.com", "password123", null);
+        HttpResponse<String> normal = post("/api/v1/identity/sign-in",
+            Map.of("email", "admin-claim@example.com", "password", "password123"), null);
+        SignedJWT normalJwt = SignedJWT.parse(objectMapper.readTree(normal.body()).get("session_token").asText());
+        assertThat(normalJwt.getJWTClaimsSet().getClaim("admin")).isNull();
+
+        jdbc.update("UPDATE users SET is_admin = true WHERE id = ?::uuid", userId);
+        HttpResponse<String> admin = post("/api/v1/identity/sign-in",
+            Map.of("email", "admin-claim@example.com", "password", "password123"), null);
+        SignedJWT adminJwt = SignedJWT.parse(objectMapper.readTree(admin.body()).get("session_token").asText());
+        assertThat(adminJwt.getJWTClaimsSet().getBooleanClaim("admin")).isTrue();
+    }
+
+    @Test
     void passwordResetConsumesTokenOnceAndEndsExistingSessions() throws Exception {
         registerAndVerify("carol@example.com", "oldpassword", null);
         HttpResponse<String> signIn = post("/api/v1/identity/sign-in",

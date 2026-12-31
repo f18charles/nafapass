@@ -80,7 +80,8 @@ definitions.
   every previous public key still in the overlap window.
 - Session token claims: `iss`, `sub` (user UUID), `exp`, `iat`, `kind: "session"`,
   `sid` (Redis session id), optional `org_id` (UUID), optional `phone` (canonical
-  E.164-ish `+254...`) when verified.
+  E.164-ish `+254...`) when verified, optional `admin: true` for platform admins.
+  Absent `admin` means non-admin.
 - Guest token claims: `iss`, `sub` (canonical phone), `exp`, `iat`, `kind: "guest"`,
   `phone` (canonical). Guest tokens never carry `org_id` or `sid` and bind to exactly
   one canonical phone number.
@@ -95,6 +96,46 @@ definitions.
   Notifications must drop messages whose `expires_at` is already past.
 - Template payloads carry the code or single-use link for delivery. Services must never
   log payloads.
+
+### Billing deposit RPC semantics (M5)
+
+- `POST /internal/rpc/check-deposit-cleared` accepts `{event_id, request_id}` and returns
+  `{cleared, state}` in proto3-JSON, matching `contracts/rpc/deposit.proto`.
+- `state` is `due` when no deposit exists for the event.
+- State mapping: `due` and `pending` mean not cleared; `held` means cleared; `returned`
+  and `applied` mean not cleared.
+- `cleared` is true only when the event deposit state is `held` and the organiser has no
+  unpaid deposit shortfall.
+- Free events bypass this RPC in Events and need no deposit record.
+
+### Billing provider callback rules (M5)
+
+- Endpoint: `POST /api/v1/billing/callbacks/{provider}` where `provider` is `mpesa`, `card`,
+  or `fake`.
+- Fake provider callback JSON body fields: `payment_ref`, `result` (`succeeded` or
+  `failed`), `amount_cents`, `currency_code`, `occurred_at`.
+- Fake provider header: `X-Fake-Signature` is lowercase hex HMAC-SHA256 over the UTF-8
+  canonical JSON body. Canonical JSON has object keys sorted lexicographically at every
+  level, compact separators (`,` and `:`), no trailing newline, and ASCII escaping.
+- Signature verification uses constant-time comparison. Invalid signature triggers a
+  provider status query; the callback is trusted only if that query confirms success and
+  matching amount. Otherwise Billing returns `400`.
+- A valid callback with wrong amount is rejected and flagged without marking anything
+  paid. Billing returns `200` for valid but rejected callbacks.
+- Repeated callbacks are idempotent. A callback for an unknown provider reference is
+  stored and matched when the payment is saved.
+
+### Billing M5 calculation rules
+
+- Deposit formula: `max(200000, ceil(expected_gross_cents * 5 / 100))` cents in KES.
+- Minimum paid ticket price: `10000` cents in KES. M5 enforces this on payment amount and
+  non-zero order total.
+- Cancellation fee: `500000` cents. Deposit applies actual costs plus fee; remainder is
+  returned. Excess becomes organiser shortfall and blocks later paid publication.
+- Platform fee: floor of 10% of gross ticket sales less ticket refunds. Duplicate-payment
+  refunds do not reduce gross ticket sales.
+- Payout net: `gross - refunds - fee + returned_deposit`. Payout is created only after
+  `event.completed`, requires admin approval, and is blocked while refunds are open.
 
 ## 3. Asynchronous event schemas (`contracts/events/`)
 
