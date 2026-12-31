@@ -119,6 +119,12 @@ class GuestOtpIntegrationTests {
 
     @Test
     void accountPhoneIsOnlyVerifiedAfterOtpVerification() throws Exception {
+        // Guest verifies phone first, then registers an account with the same phone.
+        assertThat(post("/api/v1/identity/guest/otp", Map.of("phone", "0712345678"), null, null).statusCode())
+            .isEqualTo(202);
+        String guestCode = latestOtpCode("+254712345678");
+        assertThat(verify("0712345678", guestCode).statusCode()).isEqualTo(200);
+
         HttpResponse<String> register = post("/api/v1/identity/register",
             Map.of("email", "frank@example.com", "password", "password123", "phone", "0712345678"), null, null);
         assertThat(register.statusCode()).isEqualTo(201);

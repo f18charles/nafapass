@@ -4,7 +4,7 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M3, first thin path: publish, book free, issue, check in. Update this section at each milestone.
+M4, Identity: accounts, sessions, guest phone verification, organisations, approvals. Update this section at each milestone.
 
 ## Read before changing anything
 - `docs/adr/`: accepted decisions. Do not contradict one. Propose a new ADR instead.
@@ -72,6 +72,15 @@ go test ./...
 go vet ./...
 gofmt -l .
 go run ./cmd/server
+```
+
+Identity service (`services/identity/`):
+
+```bash
+./mvnw -q -DskipTests compile
+./mvnw verify
+./mvnw -q -DskipTests package
+./mvnw spring-boot:run
 ```
 
 Integration tests expect PostgreSQL, Redis, and RabbitMQ on localhost.
