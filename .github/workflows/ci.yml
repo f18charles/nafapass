@@ -222,7 +222,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install deps
-        run: pip install ruff pytest
+        run: pip install -r tools/requirements.txt
 
       - name: Run hygiene checks
         run: python tools/ci/check_hygiene.py

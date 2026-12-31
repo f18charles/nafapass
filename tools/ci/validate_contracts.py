@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Contract validation for monorepo CI.
 
@@ -14,13 +13,11 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import List
-
 
 ROOT = Path(__file__).parent.parent.parent
 
 
-def run_cmd(cmd: List[str], cwd: Path = None) -> subprocess.CompletedProcess:
+def run_cmd(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess:
     """Run command and return result. Returns a sentinel if the tool is missing."""
     resolved = shutil.which(cmd[0])
     if resolved is None:
@@ -28,7 +25,13 @@ def run_cmd(cmd: List[str], cwd: Path = None) -> subprocess.CompletedProcess:
         return sentinel
     actual_cmd = [resolved, *cmd[1:]]
     try:
-        return subprocess.run(actual_cmd, cwd=cwd or ROOT, capture_output=True, text=True)
+        return subprocess.run(
+            actual_cmd,
+            check=False,
+            cwd=cwd or ROOT,
+            capture_output=True,
+            text=True,
+        )
     except FileNotFoundError:
         sentinel = subprocess.CompletedProcess(cmd, 127, stdout="", stderr=f"{cmd[0]} not found")
         return sentinel

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Change detection for monorepo CI.
 
@@ -18,12 +17,10 @@ Outputs JSON to stdout:
 }
 """
 
+import argparse
 import json
 import subprocess
 import sys
-import argparse
-from typing import List, Dict
-
 
 SERVICE_DIRS = {
     "booking": "services/booking",
@@ -39,7 +36,7 @@ INFRA_DIRS = ["infra", "docs/platform-conventions.md"]
 TOOLS_DIRS = ["tools"]
 
 
-def run_git_diff(base: str, head: str) -> List[str]:
+def run_git_diff(base: str, head: str) -> list[str]:
     """Run git diff --name-only and return list of changed files."""
     try:
         result = subprocess.run(
@@ -55,7 +52,7 @@ def run_git_diff(base: str, head: str) -> List[str]:
         return []
 
 
-def detect_changed_components(changed_files: List[str]) -> Dict:
+def detect_changed_components(changed_files: list[str]) -> dict:
     """Classify changed files into component categories."""
     services = set()
     contracts = False
