@@ -1,7 +1,11 @@
 use anyhow::{Context, Result};
+use serde_json::Value;
 use sqlx::migrate::Migrator;
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnection, PgPool, PgPoolOptions};
+use sqlx::types::Json;
+use sqlx::Transaction;
 use std::time::Duration;
+use uuid::Uuid;
 
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
@@ -37,4 +41,35 @@ pub async fn ping(pool: &PgPool) -> Result<()> {
         .await
         .context("ping PostgreSQL")?;
     Ok(())
+}
+
+pub async fn insert_outbox(
+    conn: &mut PgConnection,
+    routing_key: &str,
+    payload: &Value,
+    headers: &Value,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT INTO outbox (routing_key, payload, headers) VALUES ($1, $2, $3)")
+        .bind(routing_key)
+        .bind(Json(payload.clone()))
+        .bind(Json(headers.clone()))
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+pub async fn insert_inbox(
+    tx: &mut Transaction<'_, sqlx::Postgres>,
+    message_id: Uuid,
+    consumer: &str,
+) -> Result<bool, sqlx::Error> {
+    let inserted: Option<Uuid> = sqlx::query_scalar(
+        "INSERT INTO inbox (message_id, consumer) VALUES ($1, $2) \
+         ON CONFLICT (message_id) DO NOTHING RETURNING message_id",
+    )
+    .bind(message_id)
+    .bind(consumer)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(inserted.is_some())
 }
