@@ -137,6 +137,85 @@ definitions.
 - Payout net: `gross - refunds - fee + returned_deposit`. Payout is created only after
   `event.completed`, requires admin approval, and is blocked while refunds are open.
 
+### Notifications semantics (M6)
+
+#### Health, metrics, and delivery status
+
+- The service exposes both root and prefixed probes: `GET /health/live`,
+  `GET /health/ready`, `GET /metrics`, plus `/api/v1/notifications/` prefixed copies.
+  Readiness checks PostgreSQL and RabbitMQ. Both probe responses use `{"status":"ok"}`.
+- `GET /api/v1/notifications/deliveries/{delivery_id}` is unauthenticated lookup by an
+  opaque delivery UUID. The response never includes the full recipient or message payload.
+  `recipient_redacted` masks email local parts and phone numbers.
+- Delivery statuses: `pending`, `sent`, `failed` (retry scheduled), `dlq`, `bounced`,
+  `expired`. Delivery fields include attempts, bounce flag/reason, timestamps, expiry, and
+  next attempt time.
+
+#### Template catalog
+
+Identity `message.requested` template names and payload fields are fixed:
+
+| Template | Channel | Payload fields |
+|---|---|---|
+| `guest_otp` | sms | `code` |
+| `email_verification` | email | `token`, `link` |
+| `password_reset` | email | `token`, `link` |
+
+Event-driven templates are derived from the event type:
+
+| Template | Channel | Payload fields |
+|---|---|---|
+| `tickets_issued` | email or sms | `order_id`, `event_id`, `tickets`, optional `link` |
+| `event_updated` | email or sms | `event_id`, `name`, `venue_name`, `starts_at`, `ends_at` |
+| `event_cancelled` | email or sms | `event_id`, `reason` |
+| `refund_completed` | email or sms | `refund_id`, `order_id`, `amount_cents`, `currency_code`, `reason` |
+
+Email templates use `html/template` auto-escaping. SMS templates use `text/template`.
+Raw unescaped concatenation of payload fields is not permitted.
+
+#### Recipient resolution and guest SMS fallback
+
+- `message.requested` uses `data.recipient`, `data.channel`, `data.template`, `data.payload`,
+  and required `data.expires_at`.
+- `order.paid` carries optional `data.recipient` (`email`, `phone`). Ticketing copies it
+  into `tickets.issued` along with `event_id`.
+- For `tickets.issued`, Notifications sends email when `recipient.email` is present.
+  When email is absent and `recipient.phone` is present, Notifications sends the ticket
+  link by SMS (guest fallback). With neither contact, no delivery is created.
+- Notifications records ticket recipients by `event_id` and `order_id`. `event.updated`
+  and `event.cancelled` notify recorded recipients for that event; `refund.completed`
+  notifies the recorded recipient for that order.
+
+#### Expiry, retry, and dead-letter rules
+
+- `message.requested` drops an already expired message: it records status `expired` and
+  never calls the provider. Event-driven messages have nullable `expires_at`.
+- Deliveries are DB-backed. Temporary failures retry with exponential backoff:
+  `base * 2^(attempts-1)` capped at max. Defaults: max attempts `5`, base `1000ms`,
+  max delay `60000ms`, dispatch poll `200ms`.
+- Permanent failures, and temporary failures that exhaust attempts, move to status `dlq`
+  and publish a redacted metadata record to RabbitMQ DLQ exchange `.notifications`,
+  queue `.notifications.dlq`, routing key `notifications.dlq`. DLQ records carry
+  delivery/message IDs, channel, template, reason, and attempts, not recipient or payload.
+- Bounce handling uses the synchronous send result returned by the email adapter. A
+  bounce marks status `bounced` with reason. No provider callback endpoint is added in M6.
+
+#### Priority and bulk throttling
+
+- Consumers read `/events` topic exchange `.events` through two durable queues:
+  `notifications.priority` bound to `message.requested`, and `notifications.bulk` bound to
+  `event.*`, `tickets.issued`, and `refund.completed`.
+- Priority is also deterministic in PostgreSQL: deliveries carry `priority`, and the
+  dispatcher queries priority deliveries before bulk deliveries.
+- Defaults: priority batch `50` per tick, bulk rate `10` per second, dispatch poll `200ms`.
+  Bulk throttling never delays due priority deliveries.
+
+#### Fake adapters and logging
+
+- Local and test adapters are in-process fakes with hooks for temporary failure, permanent
+  failure, bounce, and crash-after-send. No new service or dependency is required.
+- Logs never contain OTP codes, single-use links, full email/phone, or raw payloads.
+
 ## 3. Asynchronous event schemas (`contracts/events/`)
 
 One versioned JSON Schema per message. Every schema wraps its payload in a standard envelope:

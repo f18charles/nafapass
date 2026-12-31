@@ -25,6 +25,8 @@ struct OrderRow {
     status: String,
     total_cents: i64,
     hold_token: String,
+    holder_phone: String,
+    guest_email: String,
     version: i64,
 }
 
@@ -36,7 +38,7 @@ struct OrderItemRow {
 
 async fn load_order(pool: &PgPool, order_id: Uuid) -> Result<Option<OrderRow>, CodedError> {
     sqlx::query_as::<_, OrderRow>(
-        "SELECT id, event_id, status, total_cents, hold_token, version \
+        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version \
          FROM orders WHERE id = $1",
     )
     .bind(order_id)
@@ -114,7 +116,7 @@ async fn confirm(
     }
 
     let order = sqlx::query_as::<_, OrderRow>(
-        "SELECT id, event_id, status, total_cents, hold_token, version \
+        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version \
          FROM orders WHERE id = $1 FOR UPDATE",
     )
     .bind(order_id)
@@ -235,6 +237,13 @@ async fn confirm(
                     })
                 })
                 .collect();
+            let mut recipient = serde_json::Map::new();
+            if !order.guest_email.is_empty() {
+                recipient.insert("email".to_string(), json!(order.guest_email));
+            }
+            if !order.holder_phone.is_empty() {
+                recipient.insert("phone".to_string(), json!(order.holder_phone));
+            }
             let envelope = EventEnvelope::new(
                 "order.paid",
                 order.id.to_string(),
@@ -243,7 +252,8 @@ async fn confirm(
                 json!({
                     "order_id": order.id,
                     "event_id": order.event_id,
-                    "items": item_values
+                    "items": item_values,
+                    "recipient": recipient
                 }),
             );
             write_outbox(&mut tx, "order.paid", &envelope, request_id).await?;

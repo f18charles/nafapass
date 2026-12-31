@@ -17,6 +17,14 @@
       "properties": {
         "order_id": { "type": "string", "format": "uuid" },
         "event_id": { "type": "string", "format": "uuid" },
+        "recipient": {
+          "type": "object",
+          "properties": {
+            "email": { "type": "string", "format": "email" },
+            "phone": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
         "items": {
           "type": "array",
           "items": {
