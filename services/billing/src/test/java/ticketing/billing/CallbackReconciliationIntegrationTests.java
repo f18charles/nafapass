@@ -181,6 +181,35 @@ class CallbackReconciliationIntegrationTests {
     }
 
     @Test
+    void unverifiableCallbackIsConfirmedByStatusQuery() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        var invoice = createInvoice.handleOrderCreated(orderId, UUID.randomUUID(), 10000, "KES", false, null, Instant.now());
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("amount_cents", 10000);
+        requestBody.put("currency_code", "KES");
+        requestBody.put("mode", "lost");
+        requestBody.put("callback_url", "http://localhost:1/callback");
+        HttpRequest request = HttpRequest.newBuilder(URI.create(FakeProvider.get().baseUrl() + "/v1/payments"))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(requestBody)))
+            .build();
+        HttpResponse<String> providerResponse = client.send(request, HttpResponse.BodyHandlers.ofString());
+        String ref = objectMapper.readTree(providerResponse.body()).path("payment_ref").asText();
+
+        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now());
+        payment.setProviderRef(ref, Instant.now());
+        payments.save(payment);
+
+        String body = callbackBody(ref, "succeeded", 10000);
+        HttpResponse<String> callback = postCallback(body, "forged-signature");
+        assertThat(callback.statusCode()).isEqualTo(200);
+        assertThat(payments.findById(payment.getId()).orElseThrow().getStatus()).isEqualTo(PaymentStatus.succeeded);
+        assertThat(invoices.findById(invoice.getId()).orElseThrow().getStatus().name()).isEqualTo("settled");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE routing_key = 'payment.succeeded'", Integer.class))
+            .isEqualTo(1);
+    }
+
+    @Test
     void lostCallbackIsRecoveredByReconciliation() throws Exception {
         UUID orderId = UUID.randomUUID();
         var invoice = createInvoice.handleOrderCreated(orderId, UUID.randomUUID(), 10000, "KES", false, null, Instant.now());

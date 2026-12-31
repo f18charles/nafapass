@@ -21,7 +21,25 @@ The service listens on `BILLING_HTTP_PORT` (default `8083`) and exposes:
 - `GET /health/live` and `/api/v1/billing/health/live`
 - `GET /health/ready` and `/api/v1/billing/health/ready` (checks PostgreSQL and RabbitMQ)
 - `GET /metrics` and `/api/v1/billing/metrics`
+- `GET /api/v1/billing/invoices/{invoice_id}`
+- `POST /api/v1/billing/payments`
+- `POST /api/v1/billing/callbacks/{provider}`
+- `POST /api/v1/billing/refunds` and admin-only `GET /api/v1/billing/refunds/admin`
+- `POST /api/v1/billing/deposits` and `GET /api/v1/billing/deposits?event_id=...`
+- Admin-only `GET /api/v1/billing/payouts`, `GET /api/v1/billing/payouts/{payout_id}`, and
+  `POST /api/v1/billing/payouts/{payout_id}/approve`
 - `POST /internal/rpc/check-deposit-cleared`
+
+M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
+
+- Invoice snapshots are immutable and rendered on demand from `templates/invoice_v1.html`.
+- Provider timeouts leave payments `pending`; callbacks are verified, stored once, and early
+  callbacks are matched after payment persistence.
+- Deposit state maps to `cleared=true` only for `held` without open organiser shortfall.
+- Refunds reserve against the paid amount, retry with backoff, then move to `needs_admin`.
+- Payouts require `event.completed` and admin approval; open refunds block approval;
+  cancellation after approval or payment is blocked.
+- Admin endpoints require a session JWT with `admin: true`.
 
 Flyway migrations live in `migrations/`. Override the directory with `MIGRATIONS_DIR`.
 
@@ -33,4 +51,13 @@ cd services/billing
 ```
 
 Integration tests expect PostgreSQL and RabbitMQ on localhost. Provider contract tests
-spawn `tools/fake_payment_provider` on a free port with Python 3.
+and integration tests spawn `tools/fake_payment_provider` on a free port with Python 3.
+Unit tests require no I/O. The suite covers callbacks, reconciliation, concurrency,
+refund retries, cancellation settlement, deposit arithmetic/RPC, and payout approval.
+
+Run contracts and hygiene checks from the repository root:
+
+```bash
+python tools/ci/validate_contracts.py
+python tools/ci/check_hygiene.py
+```
