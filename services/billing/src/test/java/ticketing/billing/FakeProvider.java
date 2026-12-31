@@ -23,7 +23,7 @@ public final class FakeProvider {
             }
             Path tools = Path.of("..", "..", "tools").toAbsolutePath().normalize();
             ProcessBuilder builder = new ProcessBuilder(
-                "python", "-m", "fake_payment_provider",
+                pythonCommand(), "-m", "fake_payment_provider",
                 "--port", String.valueOf(chosen),
                 "--secret", SECRET,
                 "--callback-url", "http://localhost:1/api/v1/billing/callbacks/fake"
@@ -48,6 +48,22 @@ public final class FakeProvider {
 
     public String baseUrl() {
         return "http://localhost:" + port;
+    }
+
+    private static String pythonCommand() {
+        String configured = System.getenv("PYTHON");
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        try {
+            Process probe = new ProcessBuilder("python3", "--version").redirectErrorStream(true).start();
+            if (probe.waitFor() == 0) {
+                return "python3";
+            }
+        } catch (Exception ignored) {
+            // fall back to python
+        }
+        return "python";
     }
 
     private void waitForHealth() throws Exception {
