@@ -4,7 +4,7 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M0, design freeze. Documentation only: no application code until M1 is started. Update this section at each milestone.
+M2, Booking core with no overselling. Update this section at each milestone.
 
 ## Read before changing anything
 - `docs/adr/`: accepted decisions. Do not contradict one. Propose a new ADR instead.
@@ -38,4 +38,21 @@ M0, design freeze. Documentation only: no application code until M1 is started. 
 - Do not push or rewrite history without permission.
 
 ## Commands
-Not yet defined. Add exact build, test, lint and run commands per service during M1.
+Infrastructure (run only what you need):
+
+```bash
+docker compose -f infra/compose.yaml up -d postgres redis rabbitmq
+docker compose -f infra/compose.yaml down
+```
+
+Booking service (`services/booking/`):
+
+```bash
+cargo build
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
+cargo fmt --check
+cargo run
+```
+
+Integration tests expect PostgreSQL, Redis, and RabbitMQ on localhost.
