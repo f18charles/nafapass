@@ -319,6 +319,27 @@ struct RefundCompletedData {
 }
 
 #[derive(Debug, Deserialize)]
+struct TicketTypeData {
+    id: Uuid,
+    #[serde(default)]
+    price_cents: i64,
+    #[serde(default = "default_currency")]
+    currency_code: String,
+    #[serde(default)]
+    capacity: i32,
+    #[serde(default = "default_on_sale")]
+    on_sale: bool,
+}
+
+fn default_currency() -> String {
+    "KES".to_string()
+}
+
+fn default_on_sale() -> bool {
+    true
+}
+
+#[derive(Debug, Deserialize)]
 struct EventPublishedData {
     event_id: Uuid,
     org_id: Option<Uuid>,
@@ -326,6 +347,8 @@ struct EventPublishedData {
     starts_at: DateTime<Utc>,
     ends_at: DateTime<Utc>,
     is_free: bool,
+    #[serde(default)]
+    ticket_types: Vec<TicketTypeData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -334,6 +357,8 @@ struct EventUpdatedData {
     name: String,
     starts_at: DateTime<Utc>,
     ends_at: DateTime<Utc>,
+    #[serde(default)]
+    ticket_types: Vec<TicketTypeData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -444,6 +469,7 @@ async fn handle_event_published(
     .execute(&mut *tx)
     .await
     .map_err(|error| db_error("upsert event", error))?;
+    sync_inventory(&mut tx, data.event_id, &data.ticket_types).await?;
     tx.commit()
         .await
         .map_err(|error| db_error("commit event", error))?;
@@ -499,9 +525,53 @@ async fn handle_event_updated(
     .execute(&mut *tx)
     .await
     .map_err(|error| db_error("update event", error))?;
+    sync_inventory(&mut tx, data.event_id, &data.ticket_types).await?;
     tx.commit()
         .await
         .map_err(|error| db_error("commit event", error))?;
+    Ok(())
+}
+
+async fn sync_inventory(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    event_id: Uuid,
+    ticket_types: &[TicketTypeData],
+) -> Result<(), CodedError> {
+    for ticket_type in ticket_types {
+        sqlx::query(
+            "INSERT INTO inventory \
+             (ticket_type_id, event_id, capacity, sold, price_cents, currency_code, \
+              on_sale, version, updated_at) \
+             VALUES ($1, $2, $3, 0, $4, $5, $6, 1, now()) \
+             ON CONFLICT (ticket_type_id) DO UPDATE SET \
+             event_id = EXCLUDED.event_id, \
+             capacity = GREATEST(inventory.sold, EXCLUDED.capacity), \
+             price_cents = EXCLUDED.price_cents, \
+             currency_code = EXCLUDED.currency_code, \
+             on_sale = EXCLUDED.on_sale, \
+             version = inventory.version + 1, \
+             updated_at = now()",
+        )
+        .bind(ticket_type.id)
+        .bind(event_id)
+        .bind(ticket_type.capacity)
+        .bind(ticket_type.price_cents)
+        .bind(&ticket_type.currency_code)
+        .bind(ticket_type.on_sale)
+        .execute(&mut **tx)
+        .await
+        .map_err(|error| db_error("sync inventory", error))?;
+    }
+    let incoming_ids: Vec<Uuid> = ticket_types.iter().map(|item| item.id).collect();
+    sqlx::query(
+        "UPDATE inventory SET on_sale = FALSE, version = version + 1, updated_at = now() \
+         WHERE event_id = $1 AND on_sale = TRUE AND NOT (ticket_type_id = ANY($2::uuid[]))",
+    )
+    .bind(event_id)
+    .bind(incoming_ids)
+    .execute(&mut **tx)
+    .await
+    .map_err(|error| db_error("disable removed ticket types", error))?;
     Ok(())
 }
 
