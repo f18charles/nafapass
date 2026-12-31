@@ -64,6 +64,10 @@ class GuestOtpIntegrationTests {
         assertThat(jdbc.queryForObject(
             "SELECT payload->'data'->>'recipient' FROM outbox WHERE payload->'data'->>'template' = 'guest_otp' ORDER BY id DESC LIMIT 1",
             String.class)).isEqualTo("+254712345678");
+        String aggregateId = jdbc.queryForObject(
+            "SELECT payload->>'aggregate_id' FROM outbox WHERE payload->'data'->>'template' = 'guest_otp' ORDER BY id DESC LIMIT 1",
+            String.class);
+        java.util.UUID.fromString(aggregateId);
         String code = latestOtpCode("+254712345678");
         assertThat(code).hasSize(6);
         assertThat(output.getAll()).doesNotContain(code);

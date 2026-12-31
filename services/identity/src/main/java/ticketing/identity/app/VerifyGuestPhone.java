@@ -1,7 +1,9 @@
 package ticketing.identity.app;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,7 +59,7 @@ public class VerifyGuestPhone {
             "guest_otp",
             Map.of("code", code),
             expiresAt,
-            phone,
+            guestAggregateId(phone),
             requestId,
             now
         );
@@ -109,6 +111,10 @@ public class VerifyGuestPhone {
         if (principal == null || !principal.isSession()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "identity.forbidden", "session required");
         }
+    }
+
+    private static String guestAggregateId(String phone) {
+        return UUID.nameUUIDFromBytes(("guest_otp:" + phone).getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     private String requirePhone(String rawPhone) {
