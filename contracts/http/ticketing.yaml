@@ -19,6 +19,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: token
+          in: query
+          required: false
+          description: Signed buyer link token for this ticket.
+          schema:
+            type: string
         - $ref: '#/components/parameters/RequestId'
       responses:
         '200':
@@ -27,6 +33,18 @@ paths:
             text/html:
               schema:
                 type: string
+        '401':
+          description: Missing staff token or buyer link token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Invalid buyer link token or unassigned staff.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Unknown ticket.
           content:
