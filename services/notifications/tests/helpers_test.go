@@ -3,6 +3,8 @@ package tests
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -58,6 +60,7 @@ type testEnv struct {
 	dlq     *fakeDLQ
 	logs    *bytes.Buffer
 	router  http.Handler
+	clock   time.Time
 }
 
 func newTestEnv(t *testing.T) *testEnv {
@@ -94,10 +97,95 @@ func newTestEnv(t *testing.T) *testEnv {
 		TicketLinkBaseURL: "https://tickets.test/tickets",
 	}
 	router := httpapi.NewRouter(httpapi.Deps{Repo: repo, Logger: logger})
-	return &testEnv{
+	env := &testEnv{
 		t: t, ctx: ctx, pool: pool, repo: repo, service: service,
 		email: emailFake, sms: smsFake, dlq: dlq, logs: logs, router: router,
+		clock: time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC),
 	}
+	service.Now = func() time.Time { return env.clock }
+	return env
+}
+
+func (e *testEnv) advance(d time.Duration) {
+	e.clock = e.clock.Add(d)
+}
+
+func (e *testEnv) sendEnvelope(messageID, eventType string, data any) {
+	e.t.Helper()
+	if messageID == "" {
+		messageID = domain.NewUUID()
+	}
+	envelope := map[string]any{
+		"message_id":        messageID,
+		"event_type":        eventType,
+		"version":           1,
+		"occurred_at":       e.clock.Format(time.RFC3339),
+		"aggregate_id":      domain.NewUUID(),
+		"aggregate_version": 1,
+		"data":              data,
+	}
+	body, err := json.Marshal(envelope)
+	if err != nil {
+		e.t.Fatalf("encode envelope: %v", err)
+	}
+	if err := e.service.HandleEnvelope(e.ctx, body); err != nil {
+		e.t.Fatalf("handle envelope: %v", err)
+	}
+}
+
+func (e *testEnv) deliveries() []domain.Delivery {
+	e.t.Helper()
+	rows, err := e.pool.Query(e.ctx, `
+		SELECT id::text, message_id::text, channel, template, recipient, payload::text, status,
+		       priority, attempts, bounce_reason, bounce_at, expires_at, next_attempt_at,
+		       sent_at, last_error, created_at, updated_at
+		FROM deliveries ORDER BY created_at, id`)
+	if err != nil {
+		e.t.Fatalf("query deliveries: %v", err)
+	}
+	defer rows.Close()
+	var out []domain.Delivery
+	for rows.Next() {
+		var d domain.Delivery
+		var payload string
+		var bounceReason, lastError sql.NullString
+		var bounceAt, expiresAt, nextAttemptAt, sentAt sql.NullTime
+		if err := rows.Scan(&d.ID, &d.MessageID, &d.Channel, &d.Template, &d.Recipient, &payload,
+			&d.Status, &d.Priority, &d.Attempts, &bounceReason, &bounceAt, &expiresAt,
+			&nextAttemptAt, &sentAt, &lastError, &d.CreatedAt, &d.UpdatedAt); err != nil {
+			e.t.Fatalf("scan delivery: %v", err)
+		}
+		d.Payload = []byte(payload)
+		if bounceReason.Valid {
+			s := bounceReason.String
+			d.BounceReason = &s
+		}
+		if lastError.Valid {
+			s := lastError.String
+			d.LastError = &s
+		}
+		if bounceAt.Valid {
+			t := bounceAt.Time
+			d.BounceAt = &t
+		}
+		if expiresAt.Valid {
+			t := expiresAt.Time
+			d.ExpiresAt = &t
+		}
+		if nextAttemptAt.Valid {
+			t := nextAttemptAt.Time
+			d.NextAttemptAt = &t
+		}
+		if sentAt.Valid {
+			t := sentAt.Time
+			d.SentAt = &t
+		}
+		out = append(out, d)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("iterate deliveries: %v", err)
+	}
+	return out
 }
 
 func (e *testEnv) request(method, path string) *httptest.ResponseRecorder {
@@ -110,7 +198,7 @@ func (e *testEnv) request(method, path string) *httptest.ResponseRecorder {
 }
 
 func (e *testEnv) now() time.Time {
-	return time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	return e.clock
 }
 
 func mustTx(t *testing.T, env *testEnv) pgx.Tx {
