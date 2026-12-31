@@ -186,6 +186,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /events/{event_id}/ticket-types/{ticket_type_id}:
     delete:
       summary: Remove a ticket type with sales; stop its sale instead.
       operationId: removeTicketType
