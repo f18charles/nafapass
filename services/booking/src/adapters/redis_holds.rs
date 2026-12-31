@@ -107,6 +107,22 @@ pub async fn purge_expired(conn: &mut ConnectionManager, now: i64) -> Result<usi
     Ok(released)
 }
 
+pub async fn release_event_holds(conn: &mut ConnectionManager, event_id: Uuid) -> Result<usize> {
+    let set_key = format!("booking:event:{event_id}:holds");
+    let tokens: Vec<String> = redis::cmd("SMEMBERS")
+        .arg(&set_key)
+        .query_async(conn)
+        .await
+        .context("read event holds")?;
+    let mut released = 0;
+    for token in tokens {
+        if release_hold(conn, &token).await? {
+            released += 1;
+        }
+    }
+    Ok(released)
+}
+
 pub async fn held_count(conn: &mut ConnectionManager, ticket_type_id: Uuid) -> Result<i32> {
     let key = format!("{TT_PREFIX}{ticket_type_id}:held");
     let value: Option<i32> = redis::cmd("GET")
