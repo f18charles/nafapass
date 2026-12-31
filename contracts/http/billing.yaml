@@ -59,9 +59,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '404':
+          description: Invoice not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Invoice already settled or idempotency key mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /callbacks/{provider}:
     post:
       summary: Provider callback. Verified and recorded once; repeated callbacks ignored.
+      description: >
+        Callback verification rules are documented in contracts/README.md. A callback
+        with a valid signature and wrong amount is rejected and flagged without
+        marking anything paid. A callback whose authenticity cannot be proven locally
+        triggers a provider status query; if that confirms success and amount, it is
+        applied. Otherwise the callback is rejected with 400.
       operationId: providerCallback
       parameters:
         - name: provider
@@ -69,7 +87,13 @@ paths:
           required: true
           schema:
             type: string
-            enum: [mpesa, card]
+            enum: [mpesa, card, fake]
+        - name: X-Fake-Signature
+          in: header
+          required: false
+          description: Lowercase hex HMAC-SHA256 signature for the fake provider.
+          schema:
+            type: string
         - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
@@ -80,7 +104,7 @@ paths:
               additionalProperties: true
       responses:
         '200':
-          description: Callback accepted; wrong-amount or forged callbacks are rejected and flagged.
+          description: Callback accepted; wrong-amount callbacks are rejected and flagged.
         '400':
           description: Callback cannot be proven genuine; confirm with a status query.
           content:
@@ -121,6 +145,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /refunds/admin:
+    get:
+      summary: Admin list of refunds needing intervention.
+      operationId: listAdminRefunds
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [failed, needs_admin]
+      responses:
+        '200':
+          description: Refunds queued for admin intervention.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Refund'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /deposits:
     post:
       summary: Pay the organiser deposit before publishing a paid event (ADR 010, 015, 017).
@@ -134,17 +187,30 @@ paths:
           application/json:
             schema:
               type: object
-              required: [event_id, amount_cents, currency_code]
+              required: [event_id, org_id, expected_gross_cents, amount_cents, currency_code, provider]
               properties:
                 event_id:
                   type: string
                   format: uuid
+                org_id:
+                  type: string
+                  format: uuid
+                expected_gross_cents:
+                  type: integer
+                  minimum: 0
+                  description: Expected gross at capacity used to calculate the required deposit.
                 amount_cents:
                   type: integer
-                  description: 5% of expected gross at capacity, minimum 200,000 cents.
+                  description: Must equal max(200000, ceil(expected_gross_cents * 5 / 100)).
                 currency_code:
                   type: string
                   example: KES
+                provider:
+                  type: string
+                  enum: [mpesa, card, fake]
+                phone:
+                  type: string
+                  description: For M-Pesa.
       responses:
         '202':
           description: Deposit payment pending; must clear before event.published (ADR 017).
@@ -153,7 +219,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Deposit'
         '400':
-          description: Amount below the minimum deposit.
+          description: Amount below the minimum deposit or does not match the formula.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Deposit already exists with different details.
           content:
             application/json:
               schema:
@@ -176,10 +248,80 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Deposit'
+        '404':
+          description: No deposit exists for the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payouts:
+    get:
+      summary: Admin list of payouts.
+      operationId: listPayouts
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - name: event_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Payouts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payout'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payouts/{payout_id}:
+    get:
+      summary: Admin view of one payout.
+      operationId: getPayout
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: payout_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Payout.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payout not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /payouts/{payout_id}/approve:
     post:
       summary: Admin-approved payout after event completion; gross less refunds and 10% platform fee (ADR 024). Organiser bears the fee.
       operationId: approvePayout
+      security:
+        - bearerAuth: []
       parameters:
         - name: payout_id
           in: path
@@ -192,8 +334,18 @@ paths:
       responses:
         '202':
           description: Payout queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
         '403':
           description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payout not found.
           content:
             application/json:
               schema:
@@ -205,6 +357,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     RequestId:
       name: X-Request-Id
@@ -234,7 +391,7 @@ components:
           type: string
         provider:
           type: string
-          enum: [mpesa, card]
+          enum: [mpesa, card, fake]
         phone:
           type: string
           description: For M-Pesa.
@@ -265,7 +422,7 @@ components:
           format: uuid
         status:
           type: string
-          enum: [pending, completed, failed]
+          enum: [pending, completed, failed, needs_admin]
         amount_cents:
           type: integer
         created_at:
@@ -280,11 +437,53 @@ components:
         event_id:
           type: string
           format: uuid
+        org_id:
+          type: string
+          format: uuid
         state:
           type: string
           enum: [due, pending, held, returned, applied]
+        expected_gross_cents:
+          type: integer
         amount_cents:
           type: integer
+        returned_cents:
+          type: integer
+        shortfall_cents:
+          type: integer
+    Payout:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        org_id:
+          type: string
+          format: uuid
+        gross_cents:
+          type: integer
+        refunds_cents:
+          type: integer
+        fee_cents:
+          type: integer
+        deposit_cents:
+          type: integer
+        net_cents:
+          type: integer
+        currency_code:
+          type: string
+        status:
+          type: string
+          enum: [pending_approval, approved, paid, cancelled]
+        created_at:
+          type: string
+          format: date-time
+        approved_at:
+          type: string
+          format: date-time
     Error:
       type: object
       required: [code, message, request_id]

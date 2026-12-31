@@ -95,7 +95,7 @@ class WebhookScheduler:
             result = record.get("status", "pending")
             if mode == "fail":
                 result = "failed"
-            elif mode == "success":
+            else:
                 result = "succeeded"
 
             # Build payload
@@ -114,7 +114,7 @@ class WebhookScheduler:
             elif secret:
                 sig_secret = secret
 
-            signature = _hmac_sign(json.dumps(payload, sort_keys=True).encode(), sig_secret)
+            signature = _hmac_sign(_canonical_json(payload), sig_secret)
 
             # Send (with possible duplicates)
             for i in range(max(1, duplicate_count)):
@@ -134,6 +134,11 @@ class WebhookScheduler:
 def _utc_now_iso() -> str:
     """Return current UTC time as ISO-8601 string."""
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _canonical_json(payload: Dict[str, Any]) -> bytes:
+    """Canonical JSON: sorted keys, compact separators, ASCII escaping, no newline."""
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
 
 
 def _hmac_sign(payload: bytes, secret: str) -> str:
@@ -255,15 +260,15 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
         ref = str(uuid.uuid4())
 
         if mode == "lost":
-            # No webhook will fire; reconciliation needed
+            # Payment succeeds at the provider, but no webhook fires; reconciliation needed.
             self.store.add_payment(ref, {
-                "status": "pending",
+                "status": "succeeded",
                 "amount_cents": amount_cents,
                 "currency_code": currency_code,
                 "mode": mode,
                 "created_at": _utc_now_iso(),
             })
-            self._write_json(202, {"payment_ref": ref, "status": "pending", "mode": "lost"})
+            self._write_json(202, {"payment_ref": ref, "status": "succeeded", "mode": "lost"})
             return
 
         if mode == "fail":
@@ -294,6 +299,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             "mode": mode,
             "created_at": _utc_now_iso(),
         })
+        callback_amount = amount_cents + 1 if mode == "wrong_amount" else amount_cents
         self.scheduler.schedule(
             payment_ref=ref,
             callback_url=callback_url,
@@ -301,7 +307,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             duplicate_count=duplicate_count,
             delay_ms=delay_ms,
             secret=secret,
-            amount_cents=amount_cents,
+            amount_cents=callback_amount,
         )
         self._write_json(202, {"payment_ref": ref, "status": "pending", "mode": mode})
 

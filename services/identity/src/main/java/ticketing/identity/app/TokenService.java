@@ -38,6 +38,9 @@ public class TokenService {
         if (user.getPhone() != null && user.getPhoneVerifiedAt() != null) {
             claims.claim("phone", user.getPhone());
         }
+        if (user.isAdmin()) {
+            claims.claim("admin", true);
+        }
         String token = keys.sign(claims.build());
         return new IssuedToken(token, expiresAt, sid);
     }
@@ -73,6 +76,7 @@ public class TokenService {
             String orgId = (String) claims.getClaim("org_id");
             String phone = (String) claims.getClaim("phone");
             String sid = (String) claims.getClaim("sid");
+            boolean admin = Boolean.TRUE.equals(claims.getClaim("admin"));
             if ("session".equals(kind)) {
                 if (sid == null || !sessions.exists(sid, UUID.fromString(subject))) {
                     throw new IllegalArgumentException("session is not active");
@@ -80,7 +84,7 @@ public class TokenService {
             }
             UUID userUUID = "session".equals(kind) ? UUID.fromString(subject) : null;
             UUID orgUUID = orgId == null ? null : UUID.fromString(orgId);
-            return new ParsedToken(subject, kind, userUUID, orgUUID, phone, sid);
+            return new ParsedToken(subject, kind, userUUID, orgUUID, phone, sid, admin);
         } catch (ParseException | RuntimeException e) {
             throw new IllegalArgumentException("invalid token", e);
         }
@@ -100,5 +104,5 @@ public class TokenService {
     }
 
     public record IssuedToken(String token, Instant expiresAt, String sid) {}
-    public record ParsedToken(String subject, String kind, UUID userId, UUID orgId, String phone, String sid) {}
+    public record ParsedToken(String subject, String kind, UUID userId, UUID orgId, String phone, String sid, boolean admin) {}
 }
