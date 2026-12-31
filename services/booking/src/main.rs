@@ -25,6 +25,7 @@ async fn main() -> Result<()> {
     .await?;
 
     let state = AppState::new(pool, redis, rabbit, config.clone(), metrics);
+    spawn_hold_sweeper(state.clone());
     let app = http::router(state);
 
     let listener = TcpListener::bind(config.http_addr).await?;
@@ -33,6 +34,25 @@ async fn main() -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())
+}
+
+fn spawn_hold_sweeper(state: AppState) {
+    tokio::spawn(async move {
+        let interval = std::time::Duration::from_secs(5);
+        loop {
+            tokio::time::sleep(interval).await;
+            let mut redis = state.redis.clone();
+            match redis_holds::purge_expired(&mut redis, chrono::Utc::now().timestamp()).await {
+                Ok(released) if released > 0 => {
+                    tracing::info!(released, "purged expired seat holds");
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(error = %error, "hold sweeper failed");
+                }
+            }
+        }
+    });
 }
 
 fn init_tracing() {
