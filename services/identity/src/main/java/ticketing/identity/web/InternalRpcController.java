@@ -14,10 +14,7 @@ public class InternalRpcController {
         this.rpc = rpc;
     }
 
-    @PostMapping({
-        "/internal/rpc/check-organiser-approval",
-        "/api/v1/identity/internal/rpc/check-organiser-approval"
-    })
+    @PostMapping("/internal/rpc/check-organiser-approval")
     public Map<String, Object> checkOrganiserApproval(@RequestBody OrganiserApprovalRequest request) {
         if (request == null || request.org_id() == null) {
             throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,
@@ -26,10 +23,7 @@ public class InternalRpcController {
         return rpc.checkOrganiserApproval(request.org_id());
     }
 
-    @PostMapping({
-        "/internal/rpc/verify-staff",
-        "/api/v1/identity/internal/rpc/verify-staff"
-    })
+    @PostMapping("/internal/rpc/verify-staff")
     public Map<String, Object> verifyStaff(@RequestBody StaffVerificationRequest request) {
         if (request == null || request.user_id() == null || request.org_id() == null) {
             throw new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST,

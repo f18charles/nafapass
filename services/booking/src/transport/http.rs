@@ -40,10 +40,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/booking/checkout", post(checkout_handler))
         .route("/api/v1/booking/orders/{order_id}", get(get_order_handler))
         .route("/internal/rpc/capacity-check", post(capacity_rpc_handler))
-        .route(
-            "/api/v1/booking/internal/rpc/capacity-check",
-            post(capacity_rpc_handler),
-        )
         .layer(middleware::from_fn(request_middleware))
         .with_state(state)
 }

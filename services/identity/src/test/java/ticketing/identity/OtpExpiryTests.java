@@ -52,7 +52,7 @@ class OtpExpiryTests {
             String.class);
         Thread.sleep(1200);
         HttpResponse<String> verify = post("/api/v1/identity/guest/verify",
-            Map.of("phone", "0733000001", "code", code));
+            Map.of("phone", "0733000001", "code", code, "national_id", "ID-0733000001"));
         assertThat(verify.statusCode()).isEqualTo(400);
     }
 

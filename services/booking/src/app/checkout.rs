@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::adapters::postgres;
 use crate::adapters::redis_holds::{self, ClaimOutcome};
 use crate::domain::hold::{summarize_items, StoredHold};
+use crate::domain::holder_id::HolderIdCrypto;
 use crate::domain::message::EventEnvelope;
 use crate::domain::order::OrderStatus;
 use crate::error::{AppError, CodedError};
@@ -91,13 +92,15 @@ pub async fn checkout(
         return Ok(outcome);
     }
 
+    let crypto = HolderIdCrypto::new(state.config.holder_id_key);
+    let caller_id_hash = crypto.hash_hex(&input.caller_id);
     let mut redis = state.redis.clone();
     let claim = redis_holds::claim_hold(
         &mut redis,
         &input.hold_token,
         Utc::now().timestamp(),
         &input.caller_phone,
-        &input.caller_id,
+        &caller_id_hash,
         order_id,
     )
     .await
@@ -159,11 +162,11 @@ pub async fn checkout(
     } else {
         input.caller_phone.clone()
     };
-    let holder_id = if input.caller_id.is_empty() {
-        hold.id_number.clone()
-    } else {
-        input.caller_id.clone()
-    };
+    let holder_id = input.caller_id.clone();
+    let holder_id_encrypted = crypto
+        .encrypt(&holder_id)
+        .map_err(|_| CodedError::internal("holder id encryption failed"))?;
+    let holder_id_hash = crypto.hash(&holder_id);
 
     let idempotency_expires_at = Utc::now() + Duration::hours(state.config.idempotency_ttl_hours);
     let order = match persist_order(
@@ -175,7 +178,8 @@ pub async fn checkout(
         is_free,
         &guest_email,
         &holder_phone,
-        &holder_id,
+        &holder_id_encrypted,
+        &holder_id_hash,
         total_cents,
         &currency_code,
         idempotency_expires_at,
@@ -215,7 +219,8 @@ async fn persist_order(
     is_free: bool,
     guest_email: &str,
     holder_phone: &str,
-    holder_id: &str,
+    holder_id_encrypted: &[u8],
+    holder_id_hash: &[u8],
     total_cents: i64,
     currency_code: &str,
     idempotency_expires_at: chrono::DateTime<Utc>,
@@ -223,8 +228,8 @@ async fn persist_order(
     let initial_status = if is_free { "paid" } else { "pending" };
     sqlx::query(
         "INSERT INTO orders (id, event_id, status, total_cents, currency_code, hold_token, \
-         holder_phone, holder_id, guest_email, idempotency_key, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+         holder_phone, holder_id_encrypted, holder_id_hash, guest_email, idempotency_key, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(order_id)
     .bind(hold.event_id)
@@ -233,7 +238,8 @@ async fn persist_order(
     .bind(currency_code)
     .bind(&input.hold_token)
     .bind(holder_phone)
-    .bind(holder_id)
+    .bind(holder_id_encrypted)
+    .bind(holder_id_hash)
     .bind(guest_email)
     .bind(&input.idempotency_key)
     .bind(chrono::DateTime::<Utc>::from_timestamp(hold.expires_at, 0).unwrap_or_else(Utc::now))

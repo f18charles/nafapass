@@ -35,10 +35,14 @@ public class RefundController {
 
     @PostMapping
     public ResponseEntity<RefundResponse> createRefund(
+        @AuthenticationPrincipal AuthPrincipal principal,
         @RequestHeader("Idempotency-Key") String idempotencyKey,
         @RequestHeader(value = "X-Request-Id", required = false) String requestId,
         @Valid @RequestBody RefundRequest request
     ) {
+        if (principal == null || !principal.isAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "billing.forbidden", "admin role required");
+        }
         RefundResponse response = refundOrder.requestRefund(request, idempotencyKey, requestId, Instant.now());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

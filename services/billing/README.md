@@ -21,14 +21,19 @@ The service listens on `BILLING_HTTP_PORT` (default `8083`) and exposes:
 - `GET /health/live` and `/api/v1/billing/health/live`
 - `GET /health/ready` and `/api/v1/billing/health/ready` (checks PostgreSQL and RabbitMQ)
 - `GET /metrics` and `/api/v1/billing/metrics`
-- `GET /api/v1/billing/invoices/{invoice_id}`
-- `POST /api/v1/billing/payments`
-- `POST /api/v1/billing/callbacks/{provider}`
-- `POST /api/v1/billing/refunds` and admin-only `GET /api/v1/billing/refunds/admin`
-- `POST /api/v1/billing/deposits` and `GET /api/v1/billing/deposits?event_id=...`
+- `GET /api/v1/billing/invoices/{invoice_id}` (signed link token or admin session)
+- `POST /api/v1/billing/payments` (bearer token required)
+- `POST /api/v1/billing/callbacks/{provider}` (provider signature verification)
+- Admin-only `POST /api/v1/billing/refunds` and `GET /api/v1/billing/refunds/admin`
+- Session-authenticated `POST /api/v1/billing/deposits` and
+  `GET /api/v1/billing/deposits?event_id=...`
 - Admin-only `GET /api/v1/billing/payouts`, `GET /api/v1/billing/payouts/{payout_id}`, and
   `POST /api/v1/billing/payouts/{payout_id}/approve`
-- `POST /internal/rpc/check-deposit-cleared`
+- Direct internal-only `POST /internal/rpc/check-deposit-cleared`
+
+Invoice signed links use lowercase hex HMAC-SHA256 over the invoice UUID string with
+`BILLING_INVOICE_LINK_HMAC_SECRET`. The `/api/v1/*/internal/rpc/...` aliases are removed;
+internal RPC is only on root `/internal/rpc/...` and blocked at the gateway.
 
 M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
 

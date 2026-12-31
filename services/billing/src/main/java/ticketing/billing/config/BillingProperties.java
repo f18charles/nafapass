@@ -9,6 +9,7 @@ public class BillingProperties {
     private String authJwksUrl = "";
     private String authJwtHmacSecret = "";
     private boolean authDisabled = false;
+    private String invoiceLinkHmacSecret = "";
     private String rabbitmqUrl = "amqp://guest:guest@localhost:5672/%2f";
     private String rabbitmqExchange = ".events";
     private long outboxPollMs = 500;
@@ -36,6 +37,8 @@ public class BillingProperties {
     public void setAuthJwtHmacSecret(String authJwtHmacSecret) { this.authJwtHmacSecret = authJwtHmacSecret; }
     public boolean isAuthDisabled() { return authDisabled; }
     public void setAuthDisabled(boolean authDisabled) { this.authDisabled = authDisabled; }
+    public String getInvoiceLinkHmacSecret() { return invoiceLinkHmacSecret; }
+    public void setInvoiceLinkHmacSecret(String invoiceLinkHmacSecret) { this.invoiceLinkHmacSecret = invoiceLinkHmacSecret; }
     public String getRabbitmqUrl() { return rabbitmqUrl; }
     public void setRabbitmqUrl(String rabbitmqUrl) { this.rabbitmqUrl = rabbitmqUrl; }
     public String getRabbitmqExchange() { return rabbitmqExchange; }

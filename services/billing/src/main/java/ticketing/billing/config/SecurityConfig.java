@@ -27,8 +27,22 @@ public class SecurityConfig {
             .logout(logout -> logout.disable())
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/v1/billing/payouts/**", "/api/v1/billing/refunds/admin").authenticated()
-                .anyRequest().permitAll()
+                .requestMatchers(
+                    "/health/**",
+                    "/metrics",
+                    "/api/v1/billing/health/**",
+                    "/api/v1/billing/metrics",
+                    "/api/v1/billing/callbacks/**",
+                    "/internal/rpc/**",
+                    "/api/v1/billing/invoices/**"
+                ).permitAll()
+                .requestMatchers(
+                    "/api/v1/billing/payments/**",
+                    "/api/v1/billing/deposits/**",
+                    "/api/v1/billing/refunds/**",
+                    "/api/v1/billing/payouts/**"
+                ).authenticated()
+                .anyRequest().authenticated()
             )
             .exceptionHandling(ex -> ex
                 .authenticationEntryPoint((request, response, authException) ->

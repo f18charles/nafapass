@@ -16,6 +16,7 @@ pub struct Config {
     pub idempotency_ttl_hours: i64,
     pub outbox_poll_ms: u64,
     pub expiry_poll_ms: u64,
+    pub holder_id_key: [u8; 32],
     pub auth_disabled: bool,
     pub auth_jwks_url: Option<String>,
     pub auth_jwt_hmac_secret: Option<String>,
@@ -30,6 +31,7 @@ impl Config {
         let database_url = required("DATABASE_URL")?;
         let redis_url = required("REDIS_URL")?;
         let rabbitmq_url = required("RABBITMQ_URL")?;
+        let holder_id_key = parse_key("HOLDER_ID_ENCRYPTION_KEY")?;
 
         let auth_disabled = parse_bool("AUTH_DISABLED", false)?;
         let auth_jwks_url = optional("AUTH_JWKS_URL");
@@ -53,6 +55,7 @@ impl Config {
             idempotency_ttl_hours: parse_i64("IDEMPOTENCY_TTL_HOURS", 24)?,
             outbox_poll_ms: parse_u64("OUTBOX_POLL_MS", 500)?,
             expiry_poll_ms: parse_u64("EXPIRY_POLL_MS", 5000)?,
+            holder_id_key,
             auth_disabled,
             auth_jwks_url,
             auth_jwt_hmac_secret,
@@ -72,6 +75,17 @@ impl Config {
         }
         Ok(())
     }
+}
+
+fn parse_key(name: &str) -> Result<[u8; 32]> {
+    let value = required(name)?;
+    let bytes = hex::decode(value.trim()).with_context(|| format!("{name} must be hex"))?;
+    if bytes.len() != 32 {
+        bail!("{name} must decode to 32 bytes");
+    }
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&bytes);
+    Ok(key)
 }
 
 fn required(name: &str) -> Result<String> {

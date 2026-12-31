@@ -11,6 +11,9 @@ paths:
   /invoices/{invoice_id}:
     get:
       summary: Invoice view (HTML render on demand per ADR 012).
+      description: >
+        Requires a valid signed invoice link token query parameter or an admin session
+        JWT. The signed link token is lowercase hex HMAC-SHA256 over the invoice UUID.
       operationId: getInvoice
       parameters:
         - name: invoice_id
@@ -19,6 +22,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: token
+          in: query
+          required: false
+          description: Signed invoice link token.
+          schema:
+            type: string
         - $ref: '#/components/parameters/RequestId'
       responses:
         '200':
@@ -27,6 +36,18 @@ paths:
             text/html:
               schema:
                 type: string
+        '401':
+          description: Signed link or admin authentication required.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is authenticated but not allowed to view this invoice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Unknown invoice.
           content:
@@ -35,8 +56,10 @@ paths:
                 $ref: '#/components/schemas/Error'
   /payments:
     post:
-      summary: Request money from the payment provider. Requires Idempotency-Key.
+      summary: Request money from the payment provider. Requires Idempotency-Key and a bearer token.
       operationId: startPayment
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -113,8 +136,10 @@ paths:
                 $ref: '#/components/schemas/Error'
   /refunds:
     post:
-      summary: Refund with retries. Never exceeds the amount paid, including under parallel requests.
+      summary: Admin-only refund with retries. Never exceeds the amount paid, including under parallel requests.
       operationId: createRefund
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -139,6 +164,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Refund'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           description: Already refunded; cancels duplicate refund requests.
           content:
@@ -178,6 +215,8 @@ paths:
     post:
       summary: Pay the organiser deposit before publishing a paid event (ADR 010, 015, 017).
       operationId: payDeposit
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -231,8 +270,10 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
     get:
-      summary: Deposit status for an event.
+      summary: Deposit status for an event. Requires a session bearer token.
       operationId: getDeposit
+      security:
+        - bearerAuth: []
       parameters:
         - name: event_id
           in: query

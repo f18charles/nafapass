@@ -150,6 +150,8 @@ def _psql(sql: str) -> str:
             "docker",
             "exec",
             "-i",
+            "-e",
+            "PGPASSWORD=postgres",
             "nafapass-postgres",
             "psql",
             "-U",

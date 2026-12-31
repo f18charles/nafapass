@@ -55,7 +55,7 @@ pub async fn place_hold(
         .arg(token)
         .arg(hold.event_id.to_string())
         .arg(&hold.phone)
-        .arg(&hold.id_number)
+        .arg(&hold.id_hash)
         .arg(hold.expires_at)
         .arg(items_json);
 
@@ -139,7 +139,7 @@ pub async fn get_hold(conn: &mut ConnectionManager, token: &str) -> Result<Optio
         .arg(hold_key)
         .arg("event_id")
         .arg("phone")
-        .arg("id_number")
+        .arg("id_hash")
         .arg("expires_at")
         .arg("items")
         .query_async(conn)
@@ -154,7 +154,7 @@ pub async fn get_hold(conn: &mut ConnectionManager, token: &str) -> Result<Optio
     Ok(Some(StoredHold {
         event_id,
         phone: fields[1].clone(),
-        id_number: fields[2].clone(),
+        id_hash: fields[2].clone(),
         expires_at,
         items,
     }))
@@ -195,7 +195,7 @@ pub async fn claim_hold(
         Some("ok") => {
             let event_id = Uuid::parse_str(result.get(1).context("missing event_id")?)?;
             let phone = result.get(2).cloned().unwrap_or_default();
-            let id_number = result.get(3).cloned().unwrap_or_default();
+            let id_hash = result.get(3).cloned().unwrap_or_default();
             let expires_at = result
                 .get(4)
                 .context("missing expires_at")?
@@ -205,7 +205,7 @@ pub async fn claim_hold(
             Ok(ClaimOutcome::Claimed(StoredHold {
                 event_id,
                 phone,
-                id_number,
+                id_hash,
                 expires_at,
                 items,
             }))

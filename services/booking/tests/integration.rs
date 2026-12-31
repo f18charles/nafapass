@@ -4,6 +4,7 @@ use booking::adapters::{broker, redis_holds};
 use booking::app::checkout::CheckoutOutcome;
 use booking::app::confirm_payment::{self, ConfirmOutcome};
 use booking::app::expire_orders;
+use booking::domain::holder_id::HolderIdCrypto;
 use booking::domain::message::EventEnvelope;
 use booking::transport::rpc::{self, CapacityCheckRequest};
 use common::*;
@@ -215,6 +216,44 @@ async fn redis_failure_refuses_holds_without_fallback() {
     place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn holder_id_is_encrypted_and_hashed_not_plaintext() {
+    let ctx = TestContext::new().await;
+    let (event_id, ticket_type_id) = seed_standard(&ctx, 2, 1000).await;
+    let auth = user_auth("0711000015", "SENSITIVE-ID-15");
+    let hold = place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth)
+        .await
+        .unwrap();
+    let outcome = checkout_direct(&ctx, &hold.hold_token, "key-encrypted-id", &auth, None)
+        .await
+        .unwrap();
+    let CheckoutOutcome::Created(order) = outcome else {
+        panic!("expected created order");
+    };
+    let (encrypted, hash): (Option<Vec<u8>>, Vec<u8>) =
+        sqlx::query_as("SELECT holder_id_encrypted, holder_id_hash FROM orders WHERE id = $1")
+            .bind(order.id)
+            .fetch_one(&ctx.state.pool)
+            .await
+            .unwrap();
+    let encrypted = encrypted.expect("holder id should be encrypted");
+    assert!(!encrypted
+        .windows(b"SENSITIVE-ID-15".len())
+        .any(|window| window == b"SENSITIVE-ID-15"));
+    let crypto = HolderIdCrypto::new(ctx.state.config.holder_id_key);
+    assert_eq!(crypto.decrypt(&encrypted).unwrap(), "SENSITIVE-ID-15");
+    assert_eq!(hash, crypto.hash("SENSITIVE-ID-15"));
+
+    let old_column: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns \
+         WHERE table_schema = 'booking' AND table_name = 'orders' AND column_name = 'holder_id'",
+    )
+    .fetch_one(&ctx.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(old_column, 0);
 }
 
 #[tokio::test]

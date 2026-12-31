@@ -50,8 +50,8 @@ def test_redis_flush_before_confirmation_still_prevents_overselling(clean_stack)
     client.wait_invoice(order_b)
     redis_flushall()
 
-    client.start_payment(order_a, 10000)
-    client.start_payment(order_b, 10000)
+    client.start_payment(order_a, 10000, token_a)
+    client.start_payment(order_b, 10000, token_b)
 
     def terminal_orders() -> dict[str, str] | None:
         rows = psql(
@@ -107,7 +107,7 @@ def test_duplicate_callbacks_settle_once_and_issue_one_ticket(clean_stack) -> No
         order_id = purchase["order"]["id"]
         client.wait_invoice(order_id)
         client.configure_fake(mode="duplicate", duplicate_count=5)
-        client.start_payment(order_id, 10000)
+        client.start_payment(order_id, 10000, token)
         client.wait_order_status(order_id, "paid")
         client.wait_ticket(order_id)
         client.wait_notification_sent("tickets_issued")
@@ -164,7 +164,7 @@ def test_lost_callback_recovers_via_reconciliation(clean_stack) -> None:
     order_id = purchase["order"]["id"]
     client.wait_invoice(order_id)
     client.configure_fake(mode="lost")
-    payment = client.start_payment(order_id, 10000)
+    payment = client.start_payment(order_id, 10000, token)
     assert payment["status"] == "pending"
     provider_ref = psql(
         "SELECT provider_ref FROM billing.payments WHERE order_id = "

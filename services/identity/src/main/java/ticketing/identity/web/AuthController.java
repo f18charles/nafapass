@@ -82,8 +82,10 @@ public class AuthController {
     }
 
     @PostMapping("/guest/verify")
-    public GuestTokenResponse verifyGuest(@Valid @RequestBody PhoneCodeRequest request) {
-        TokenService.IssuedToken issued = verifyGuestPhone.verifyOtp(request.phone(), request.code());
+    public GuestTokenResponse verifyGuest(@Valid @RequestBody GuestVerifyRequest request) {
+        TokenService.IssuedToken issued = verifyGuestPhone.verifyOtp(
+            request.phone(), request.code(), request.national_id(), request.passport_number()
+        );
         String canonical = verifyGuestPhone.normalizeOrThrow(request.phone());
         return new GuestTokenResponse(
             issued.token(),
@@ -126,6 +128,12 @@ public class AuthController {
     public record RegisterRequest(@NotBlank @Email String email, @NotBlank String password, String phone) {}
     public record PhoneRequest(@NotBlank String phone) {}
     public record PhoneCodeRequest(@NotBlank String phone, @NotBlank String code) {}
+    public record GuestVerifyRequest(
+        @NotBlank String phone,
+        @NotBlank String code,
+        String national_id,
+        String passport_number
+    ) {}
     public record GuestTokenResponse(String guest_token, String phone, String expires_at) {}
     public record RegisterResponse(String user_id, boolean verification_sent) {}
     public record TokenRequest(@NotBlank String token) {}

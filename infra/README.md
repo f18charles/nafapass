@@ -27,11 +27,14 @@ docker compose -f infra/compose.yaml --profile infra-only --profile m3-thin-path
 docker compose -f infra/compose.yaml down -v   # removes volumes (drops data)
 ```
 
+Infrastructure ports (PostgreSQL, Redis, RabbitMQ) are bound to `127.0.0.1` only.
+PostgreSQL uses password authentication; the local development password is `postgres`.
+
 ## Connection strings (no real secrets)
 
 | Service | Host | Port | Default user | Default DB |
 |---|---|---|---|---|
-| PostgreSQL | localhost | 5432 | postgres (trust auth) | nafapass |
+| PostgreSQL | localhost | 5432 | postgres / postgres (scram auth) | nafapass |
 | Redis | localhost | 6379 | guest | — |
 | RabbitMQ | localhost | 15672 | guest / guest (management UI) | — |
 | NGINX gateway | localhost | 8080 | — | — |
@@ -43,11 +46,12 @@ docker compose -f infra/compose.yaml down -v   # removes volumes (drops data)
 docker compose -f infra/compose.yaml ps
 
 # Verify schemas and isolated users (run from the repo root)
-docker exec -i nafapass-postgres psql -U postgres < infra/initdb.d/01-schemas.sql
+docker exec -i -e PGPASSWORD=postgres nafapass-postgres psql -U postgres < infra/initdb.d/01-schemas.sql
 
 # Verify cross-schema read is denied
 # (run as postgres superuser):
-#   psql -U postgres -c "SET ROLE events_user; SELECT count(*) FROM identity.users;" -- should error with permission denied
+#   docker exec -e PGPASSWORD=postgres nafapass-postgres psql -U postgres -d nafapass \
+#     -c "SET ROLE events_user; SELECT count(*) FROM identity.users;" -- should error with permission denied
 
 # Check RabbitMQ management UI at http://localhost:15672/guest/guest
 # Check NGINX gateway health at http://localhost:8080/health

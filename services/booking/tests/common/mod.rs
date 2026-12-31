@@ -22,7 +22,7 @@ use booking::telemetry;
 use booking::transport::auth::AuthContext;
 use booking::transport::http;
 
-pub const ADMIN_URL: &str = "postgres://postgres@localhost:5432/nafapass";
+pub const ADMIN_URL: &str = "postgres://postgres:postgres@localhost:5432/nafapass";
 pub const BOOKING_URL: &str = "postgres://booking_user:booking_user_pw@localhost:5432/nafapass";
 pub const REDIS_URL: &str = "redis://127.0.0.1:6379/15";
 pub const RABBIT_URL: &str = "amqp://guest:guest@localhost:5672/%2f";
@@ -118,6 +118,7 @@ impl TestContext {
             idempotency_ttl_hours: 24,
             outbox_poll_ms: 50,
             expiry_poll_ms: 100,
+            holder_id_key: [0x11; 32],
             auth_disabled: options.auth_disabled,
             auth_jwks_url: None,
             auth_jwt_hmac_secret: if options.auth_disabled {

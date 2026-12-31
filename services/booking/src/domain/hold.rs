@@ -21,7 +21,7 @@ pub struct StoredHoldItem {
 pub struct StoredHold {
     pub event_id: Uuid,
     pub phone: String,
-    pub id_number: String,
+    pub id_hash: String,
     pub expires_at: i64,
     pub items: Vec<StoredHoldItem>,
 }

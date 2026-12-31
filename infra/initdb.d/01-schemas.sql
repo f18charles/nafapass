@@ -1,5 +1,5 @@
 -- Create one schema and one dedicated user per service.
--- Run: docker exec -i nafapass-postgres psql -f infra/initdb.d/01-schemas.sql
+-- Run: docker exec -i -e PGPASSWORD=postgres nafapass-postgres psql -U postgres -d nafapass -f infra/initdb.d/01-schemas.sql
 --
 -- Services: identity, events, booking, billing, ticketing, notifications
 

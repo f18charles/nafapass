@@ -109,7 +109,7 @@ def test_thin_path_free_ticket_end_to_end(clean_stack) -> None:
             "/api/v1/booking/checkout",
             {
                 "hold_token": hold_token,
-                "guest": {"national_id": "ID-E2E-1", "email": email},
+                "guest": {"email": email},
             },
             token=guest_token,
             headers={"Idempotency-Key": str(uuid.uuid4())},
