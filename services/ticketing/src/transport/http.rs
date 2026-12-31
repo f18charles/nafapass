@@ -1,6 +1,6 @@
 use axum::body::Bytes;
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Path, Query, State};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use crate::adapters::{broker, postgres};
 use crate::app::check_in::{self, CheckInInput};
+use crate::app::render_document;
 use crate::domain::code;
 use crate::error::{AppError, CodedError};
 use crate::state::AppState;
@@ -25,6 +26,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/ticketing/health/live", get(live))
         .route("/api/v1/ticketing/health/ready", get(ready))
         .route("/api/v1/ticketing/metrics", get(metrics))
+        .route(
+            "/api/v1/ticketing/tickets/{ticket_id}",
+            get(get_ticket_handler),
+        )
         .route("/api/v1/ticketing/check-in", post(check_in_handler))
         .route(
             "/api/v1/ticketing/gates/dashboard",
@@ -149,6 +154,76 @@ async fn check_in_handler(
     .await
     {
         Ok(response) => (StatusCode::OK, Json(response)).into_response(),
+        Err(error) => error_response(error, &request_id.0),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct TicketQuery {
+    token: Option<String>,
+}
+
+async fn get_ticket_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(ticket_id): Path<String>,
+    Query(query): Query<TicketQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let ticket_id = match Uuid::parse_str(&ticket_id) {
+        Ok(id) => id,
+        Err(_) => {
+            let error = AppError::with_code("ticketing.invalid_request")
+                .validation("ticket_id must be a UUID");
+            return error_response(error, &request_id.0);
+        }
+    };
+    let document = match render_document::load(&state, ticket_id).await {
+        Ok(document) => document,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    if headers.contains_key(header::AUTHORIZATION) {
+        let auth = match state.auth.authenticate(&headers).await {
+            Ok(auth) => auth,
+            Err(error) => return error_response(error, &request_id.0),
+        };
+        let staff_id = match staff_id_from_subject(&auth.subject) {
+            Ok(staff_id) => staff_id,
+            Err(error) => return error_response(error, &request_id.0),
+        };
+        match check_in::is_assigned(&state, staff_id, document.event_id).await {
+            Ok(true) => {}
+            Ok(false) => {
+                let error = AppError::with_code("ticketing.forbidden")
+                    .forbidden("staff member is not assigned to this event");
+                return error_response(error, &request_id.0);
+            }
+            Err(error) => return error_response(error, &request_id.0),
+        }
+    } else {
+        let Some(token) = query.token.as_deref() else {
+            let error = AppError::with_code("ticketing.unauthenticated")
+                .unauthorized("missing staff token or buyer link token");
+            return error_response(error, &request_id.0);
+        };
+        let Some(secret) = state.config.ticket_hmac_secret.as_deref() else {
+            let error = AppError::with_code("ticketing.forbidden")
+                .forbidden("buyer link signing is not configured");
+            return error_response(error, &request_id.0);
+        };
+        if !render_document::verify_ticket_token(ticket_id, token, secret) {
+            let error = AppError::with_code("ticketing.invalid_ticket_token")
+                .forbidden("invalid or expired buyer link token");
+            return error_response(error, &request_id.0);
+        }
+    }
+    match document.render_html() {
+        Ok(html) => (
+            StatusCode::OK,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            html,
+        )
+            .into_response(),
         Err(error) => error_response(error, &request_id.0),
     }
 }
