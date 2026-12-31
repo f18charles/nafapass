@@ -1,5 +1,6 @@
 use anyhow::Result;
 use booking::adapters::{broker, postgres, redis_holds};
+use booking::app::expire_orders;
 use booking::config::Config;
 use booking::state::AppState;
 use booking::telemetry;
@@ -26,6 +27,7 @@ async fn main() -> Result<()> {
 
     let state = AppState::new(pool, redis, rabbit, config.clone(), metrics);
     spawn_hold_sweeper(state.clone());
+    spawn_expiry_worker(state.clone());
     let app = http::router(state);
 
     let listener = TcpListener::bind(config.http_addr).await?;
@@ -49,6 +51,24 @@ fn spawn_hold_sweeper(state: AppState) {
                 Ok(_) => {}
                 Err(error) => {
                     tracing::warn!(error = %error, "hold sweeper failed");
+                }
+            }
+        }
+    });
+}
+
+fn spawn_expiry_worker(state: AppState) {
+    tokio::spawn(async move {
+        let interval = std::time::Duration::from_millis(state.config.expiry_poll_ms.max(100));
+        loop {
+            tokio::time::sleep(interval).await;
+            match expire_orders::expire_due_orders(&state).await {
+                Ok(count) if count > 0 => {
+                    tracing::info!(count, "expired unpaid orders");
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(error = ?error, "order expiry worker failed");
                 }
             }
         }
