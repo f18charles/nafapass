@@ -4,7 +4,9 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M5, Billing: invoices, payments, callbacks, reconciliation, refunds, deposits, payouts.
+M6, Notifications: worker scaffold, schema migrations, templates, delivery status,
+dispatch, deduplication, retry/DLQ, priority throttling, expiry, redaction, bounce
+handling, and guest SMS fallback.
 Update this section at each milestone.
 
 ## Read before changing anything
@@ -93,8 +95,19 @@ Billing service (`services/billing/`):
 ./mvnw spring-boot:run
 ```
 
+Notifications service (`services/notifications/`):
+
+```bash
+go build ./...
+go test ./...
+go vet ./...
+gofmt -l .
+go run ./cmd/worker
+```
+
 Integration tests expect PostgreSQL, Redis, and RabbitMQ on localhost.
 Billing tests need PostgreSQL, RabbitMQ, and Python 3 for `tools/fake_payment_provider`;
-tests spawn the fake provider on a free port. Events tests need PostgreSQL and RabbitMQ;
-Ticketing tests need PostgreSQL and RabbitMQ; Booking tests need PostgreSQL, Redis, and
-RabbitMQ.
+tests spawn the fake provider on a free port. Notifications tests need PostgreSQL and
+RabbitMQ and use in-process fake email/SMS adapters. Events tests need PostgreSQL and
+RabbitMQ; Ticketing tests need PostgreSQL and RabbitMQ; Booking tests need PostgreSQL,
+Redis, and RabbitMQ.
