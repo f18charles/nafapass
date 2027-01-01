@@ -51,6 +51,21 @@ public class RabbitConfig {
     }
 
     @Bean
+    public TopicExchange billingDlqExchange(BillingProperties properties) {
+        return new TopicExchange(properties.getRabbitmqDlqExchange(), true, false);
+    }
+
+    @Bean
+    public Queue billingDlqQueue(BillingProperties properties) {
+        return new Queue(properties.getRabbitmqDlqQueue(), true);
+    }
+
+    @Bean
+    public Binding billingDlqBinding(Queue billingDlqQueue, TopicExchange billingDlqExchange, BillingProperties properties) {
+        return BindingBuilder.bind(billingDlqQueue).to(billingDlqExchange).with(properties.getRabbitmqDlqRoutingKey());
+    }
+
+    @Bean
     public Binding orderCreatedBinding(Queue billingQueue, TopicExchange billingExchange) {
         return BindingBuilder.bind(billingQueue).to(billingExchange).with("order.created");
     }

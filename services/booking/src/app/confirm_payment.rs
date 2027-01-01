@@ -28,6 +28,8 @@ struct OrderRow {
     holder_phone: String,
     guest_email: String,
     version: i64,
+    holder_id_hash: Vec<u8>,
+    expired_by_time: bool,
 }
 
 #[derive(Debug, FromRow)]
@@ -36,9 +38,22 @@ struct OrderItemRow {
     quantity: i32,
 }
 
+#[derive(Debug, FromRow)]
+struct EventRow {
+    status: String,
+    per_id_limit: Option<i32>,
+}
+
+#[derive(Debug, FromRow)]
+struct InventoryRow {
+    capacity: i32,
+    sold: i32,
+}
+
 async fn load_order(pool: &PgPool, order_id: Uuid) -> Result<Option<OrderRow>, CodedError> {
     sqlx::query_as::<_, OrderRow>(
-        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version \
+        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version, \
+                holder_id_hash, expires_at <= now() AS expired_by_time \
          FROM orders WHERE id = $1",
     )
     .bind(order_id)
@@ -116,7 +131,8 @@ async fn confirm(
     }
 
     let order = sqlx::query_as::<_, OrderRow>(
-        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version \
+        "SELECT id, event_id, status, total_cents, hold_token, holder_phone, guest_email, version, \
+                holder_id_hash, expires_at <= now() AS expired_by_time \
          FROM orders WHERE id = $1 FOR UPDATE",
     )
     .bind(order_id)
@@ -143,14 +159,22 @@ async fn confirm(
         return Ok(ConfirmOutcome::AlreadyFinal);
     }
 
-    let event_status: Option<String> =
-        sqlx::query_scalar("SELECT status FROM booking_events WHERE event_id = $1")
+    let event: Option<EventRow> =
+        sqlx::query_as("SELECT status, per_id_limit FROM booking_events WHERE event_id = $1")
             .bind(order.event_id)
             .fetch_optional(&mut *tx)
             .await
             .map_err(internal)?;
 
-    let event_cancelled = event_status.as_deref() == Some("cancelled");
+    let event_cancelled = event
+        .as_ref()
+        .map(|row| row.status == "cancelled")
+        .unwrap_or(false);
+    let per_id_limit = event
+        .as_ref()
+        .and_then(|row| row.per_id_limit)
+        .unwrap_or(4)
+        .max(1);
 
     let new_status = if event_cancelled {
         OrderStatus::Rejected
@@ -164,40 +188,53 @@ async fn confirm(
         .await
         .map_err(internal)?;
 
-        sqlx::query("SAVEPOINT sale")
-            .execute(&mut *tx)
-            .await
-            .map_err(internal)?;
-        let mut sale_ok = true;
-        for item in &items {
-            let updated: Option<Uuid> = sqlx::query_scalar(
-                "UPDATE inventory \
-                 SET sold = sold + $1, version = version + 1, updated_at = now() \
-                 WHERE ticket_type_id = $2 AND sold + $1 <= capacity \
-                 RETURNING ticket_type_id",
-            )
-            .bind(item.quantity)
-            .bind(item.ticket_type_id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(internal)?;
-            if updated.is_none() {
-                sale_ok = false;
-                break;
+        let late = status == OrderStatus::Expired
+            || (status == OrderStatus::Pending && order.expired_by_time);
+        let mut sale_ok = if late {
+            late_payment_allowed(state, &mut tx, &order, &items, per_id_limit).await?
+        } else {
+            true
+        };
+
+        if sale_ok {
+            sqlx::query("SAVEPOINT sale")
+                .execute(&mut *tx)
+                .await
+                .map_err(internal)?;
+            for item in &items {
+                let updated: Option<Uuid> = sqlx::query_scalar(
+                    "UPDATE inventory \
+                     SET sold = sold + $1, version = version + 1, updated_at = now() \
+                     WHERE ticket_type_id = $2 AND sold + $1 <= capacity \
+                     RETURNING ticket_type_id",
+                )
+                .bind(item.quantity)
+                .bind(item.ticket_type_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(internal)?;
+                if updated.is_none() {
+                    sale_ok = false;
+                    break;
+                }
+            }
+
+            if sale_ok {
+                sqlx::query("RELEASE SAVEPOINT sale")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(internal)?;
+            } else {
+                sqlx::query("ROLLBACK TO SAVEPOINT sale")
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(internal)?;
             }
         }
 
         if sale_ok {
-            sqlx::query("RELEASE SAVEPOINT sale")
-                .execute(&mut *tx)
-                .await
-                .map_err(internal)?;
             OrderStatus::Paid
         } else {
-            sqlx::query("ROLLBACK TO SAVEPOINT sale")
-                .execute(&mut *tx)
-                .await
-                .map_err(internal)?;
             OrderStatus::Rejected
         }
     };
@@ -291,6 +328,73 @@ async fn confirm(
     } else {
         ConfirmOutcome::Rejected
     })
+}
+
+async fn late_payment_allowed(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    order: &OrderRow,
+    items: &[OrderItemRow],
+    per_id_limit: i32,
+) -> Result<bool, CodedError> {
+    let order_quantity: i64 = items.iter().map(|item| i64::from(item.quantity)).sum();
+    let existing_quantity: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(oi.quantity), 0)::bigint \
+         FROM orders o JOIN order_items oi ON oi.order_id = o.id \
+         WHERE o.event_id = $1 AND o.holder_id_hash = $2 AND o.id <> $3 \
+           AND (o.status = 'paid' OR (o.status = 'pending' AND o.expires_at > now()))",
+    )
+    .bind(order.event_id)
+    .bind(&order.holder_id_hash)
+    .bind(order.id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(internal)?;
+    if existing_quantity + order_quantity > i64::from(per_id_limit) {
+        return Ok(false);
+    }
+
+    let mut redis = state.redis.clone();
+    if let Err(error) = redis_holds::purge_expired(&mut redis, chrono::Utc::now().timestamp()).await
+    {
+        tracing::warn!(error = %error, "late payment hold check could not purge expired holds");
+        return Err(CodedError::internal("holds check failed"));
+    }
+    let own_items = match redis_holds::get_hold(&mut redis, &order.hold_token)
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "late payment hold check failed");
+            CodedError::internal("holds check failed")
+        })? {
+        Some(hold) => hold.items,
+        None => Vec::new(),
+    };
+
+    for item in items {
+        let held_total = redis_holds::held_count(&mut redis, item.ticket_type_id)
+            .await
+            .map_err(|error| {
+                tracing::warn!(error = %error, "late payment held count failed");
+                CodedError::internal("holds check failed")
+            })?;
+        let own_held: i32 = own_items
+            .iter()
+            .filter(|own| own.ticket_type_id == item.ticket_type_id)
+            .map(|own| own.quantity)
+            .sum();
+        let other_held = (held_total - own_held).max(0);
+        let inventory: Option<InventoryRow> =
+            sqlx::query_as("SELECT capacity, sold FROM inventory WHERE ticket_type_id = $1")
+                .bind(item.ticket_type_id)
+                .fetch_optional(&mut **tx)
+                .await
+                .map_err(internal)?;
+        match inventory {
+            Some(row) if row.sold + item.quantity + other_held <= row.capacity => {}
+            _ => return Ok(false),
+        }
+    }
+    Ok(true)
 }
 
 async fn write_outbox(

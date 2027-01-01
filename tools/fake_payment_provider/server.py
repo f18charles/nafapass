@@ -181,6 +181,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
     default_mode: str = "success"
     default_delay_ms: int = 0
     default_duplicate_count: int = 1
+    default_slow_response_ms: int = 0
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: N802
         logger.debug(fmt, *args)
@@ -257,6 +258,7 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             "default_mode": self.default_mode,
             "default_delay_ms": self.default_delay_ms,
             "default_duplicate_count": self.default_duplicate_count,
+            "default_slow_response_ms": self.default_slow_response_ms,
         }
 
     def _handle_config(self, body: Dict[str, Any]) -> None:
@@ -267,11 +269,18 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             cls.default_delay_ms = int(body["delay_ms"])
         if "duplicate_count" in body:
             cls.default_duplicate_count = int(body["duplicate_count"])
+        if "default_slow_response_ms" in body:
+            cls.default_slow_response_ms = int(body["default_slow_response_ms"])
         if body.get("reset"):
             with self.store._lock:
                 self.store.payments.clear()
                 self.store.refunds.clear()
         self._write_json(200, self._config())
+
+    def _write_payment_response(self, status_code: int, payload: Dict[str, Any], slow_response_ms: int) -> None:
+        if slow_response_ms > 0:
+            time.sleep(slow_response_ms / 1000.0)
+        self._write_json(status_code, payload)
 
     def _handle_payment(self, body: Dict[str, Any]) -> None:
         # Extract configuration (per-request overrides default)
@@ -281,15 +290,23 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
         callback_url = body.get("callback_url") or self.default_callback_url
         duplicate_count = int(body.get("duplicate_count", self.default_duplicate_count))
         delay_ms = int(body.get("delay_ms", self.default_delay_ms))
-        slow_response_ms = int(body.get("slow_response_ms", 0))
+        slow_response_ms = int(body.get("slow_response_ms", self.default_slow_response_ms))
         secret = body.get("secret")
+        client_reference = body.get("client_reference")
 
-        # Simulate slow response (timeout scenario)
-        if slow_response_ms > 0:
-            time.sleep(slow_response_ms / 1000.0)
-
-        # Create payment record
-        ref = str(uuid.uuid4())
+        ref = str(client_reference) if client_reference else str(uuid.uuid4())
+        existing = self.store.get_payment(ref)
+        if existing is not None:
+            self._write_payment_response(
+                202,
+                {
+                    "payment_ref": ref,
+                    "status": existing.get("status"),
+                    "mode": existing.get("mode"),
+                },
+                slow_response_ms,
+            )
+            return
 
         if mode == "lost":
             # Payment succeeds at the provider, but no webhook fires; reconciliation needed.
@@ -300,7 +317,11 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
                 "mode": mode,
                 "created_at": _utc_now_iso(),
             })
-            self._write_json(202, {"payment_ref": ref, "status": "succeeded", "mode": "lost"})
+            self._write_payment_response(
+                202,
+                {"payment_ref": ref, "status": "succeeded", "mode": "lost"},
+                slow_response_ms,
+            )
             return
 
         if mode == "fail":
@@ -320,7 +341,11 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
                 secret=secret,
                 amount_cents=amount_cents,
             )
-            self._write_json(202, {"payment_ref": ref, "status": "pending", "mode": "fail"})
+            self._write_payment_response(
+                202,
+                {"payment_ref": ref, "status": "pending", "mode": "fail"},
+                slow_response_ms,
+            )
             return
 
         # Default: success (or duplicate/delayed/early variants)
@@ -341,7 +366,11 @@ class FakeProviderHandler(BaseHTTPRequestHandler):
             secret=secret,
             amount_cents=callback_amount,
         )
-        self._write_json(202, {"payment_ref": ref, "status": "pending", "mode": mode})
+        self._write_payment_response(
+            202,
+            {"payment_ref": ref, "status": "pending", "mode": mode},
+            slow_response_ms,
+        )
 
     def _handle_refund(self, body: Dict[str, Any]) -> None:
         payment_ref = body.get("payment_ref", "")
@@ -387,6 +416,7 @@ def create_server(
     default_mode: str = "success",
     default_delay_ms: int = 0,
     default_duplicate_count: int = 1,
+    default_slow_response_ms: int = 0,
 ) -> ThreadingHTTPServer:
     """Create and configure the threaded HTTP server."""
     store = PaymentStore()
@@ -402,6 +432,7 @@ def create_server(
             "default_mode": default_mode,
             "default_delay_ms": default_delay_ms,
             "default_duplicate_count": default_duplicate_count,
+            "default_slow_response_ms": default_slow_response_ms,
         },
     )
 

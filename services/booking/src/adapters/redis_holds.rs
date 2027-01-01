@@ -135,7 +135,7 @@ pub async fn held_count(conn: &mut ConnectionManager, ticket_type_id: Uuid) -> R
 
 pub async fn get_hold(conn: &mut ConnectionManager, token: &str) -> Result<Option<StoredHold>> {
     let hold_key = format!("{HOLD_PREFIX}{token}");
-    let fields: Vec<String> = redis::cmd("HMGET")
+    let fields: Vec<Option<String>> = redis::cmd("HMGET")
         .arg(hold_key)
         .arg("event_id")
         .arg("phone")
@@ -145,16 +145,30 @@ pub async fn get_hold(conn: &mut ConnectionManager, token: &str) -> Result<Optio
         .query_async(conn)
         .await
         .context("read hold")?;
-    if fields.first().map(|s| s.is_empty()).unwrap_or(true) {
+    let Some(event_id) = fields.first().and_then(|value| value.as_deref()) else {
         return Ok(None);
-    }
-    let event_id = Uuid::parse_str(&fields[0])?;
-    let expires_at = fields[3].parse::<i64>()?;
-    let items: Vec<StoredHoldItem> = serde_json::from_str(&fields[4])?;
+    };
+    let event_id = Uuid::parse_str(event_id)?;
+    let expires_at = fields
+        .get(3)
+        .and_then(|value| value.as_deref())
+        .context("missing hold expires_at")?
+        .parse::<i64>()?;
+    let items_json = fields
+        .get(4)
+        .and_then(|value| value.as_deref())
+        .context("missing hold items")?;
+    let items: Vec<StoredHoldItem> = serde_json::from_str(items_json)?;
     Ok(Some(StoredHold {
         event_id,
-        phone: fields[1].clone(),
-        id_hash: fields[2].clone(),
+        phone: fields
+            .get(1)
+            .and_then(|value| value.clone())
+            .unwrap_or_default(),
+        id_hash: fields
+            .get(2)
+            .and_then(|value| value.clone())
+            .unwrap_or_default(),
         expires_at,
         items,
     }))

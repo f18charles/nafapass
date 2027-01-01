@@ -11,6 +11,10 @@ pub struct Config {
     pub rabbitmq_exchange: String,
     pub rabbitmq_queue: String,
     pub rabbitmq_consumer_tag: String,
+    pub rabbitmq_dlq_exchange: String,
+    pub rabbitmq_dlq_queue: String,
+    pub rabbitmq_dlq_routing_key: String,
+    pub rabbitmq_max_attempts: u32,
     pub hold_ttl_seconds: i64,
     pub max_tickets_per_hold: i32,
     pub idempotency_ttl_hours: i64,
@@ -50,6 +54,10 @@ impl Config {
             rabbitmq_exchange: env_or("RABBITMQ_EXCHANGE", ".events"),
             rabbitmq_queue: env_or("RABBITMQ_BOOKING_QUEUE", "booking.inbox"),
             rabbitmq_consumer_tag: env_or("RABBITMQ_CONSUMER_TAG", "booking"),
+            rabbitmq_dlq_exchange: env_or("RABBITMQ_DLQ_EXCHANGE", ".booking"),
+            rabbitmq_dlq_queue: env_or("RABBITMQ_DLQ_QUEUE", ".booking.dlq"),
+            rabbitmq_dlq_routing_key: env_or("RABBITMQ_DLQ_ROUTING_KEY", "booking.dlq"),
+            rabbitmq_max_attempts: parse_u32("RABBITMQ_MAX_ATTEMPTS", 5)?,
             hold_ttl_seconds: parse_i64("HOLD_TTL_SECONDS", 600)?,
             max_tickets_per_hold: parse_i32("MAX_TICKETS_PER_HOLD", 10)?,
             idempotency_ttl_hours: parse_i64("IDEMPOTENCY_TTL_HOURS", 24)?,
@@ -72,6 +80,9 @@ impl Config {
         }
         if self.idempotency_ttl_hours <= 0 {
             bail!("IDEMPOTENCY_TTL_HOURS must be positive");
+        }
+        if self.rabbitmq_max_attempts == 0 {
+            bail!("RABBITMQ_MAX_ATTEMPTS must be positive");
         }
         Ok(())
     }
@@ -131,6 +142,15 @@ fn parse_i32(name: &str, default: i32) -> Result<i32> {
         Some(value) => value
             .parse()
             .with_context(|| format!("{name} must be an integer")),
+    }
+}
+
+fn parse_u32(name: &str, default: u32) -> Result<u32> {
+    match optional(name) {
+        None => Ok(default),
+        Some(value) => value
+            .parse()
+            .with_context(|| format!("{name} must be a positive integer")),
     }
 }
 

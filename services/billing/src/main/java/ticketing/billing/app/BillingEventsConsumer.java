@@ -1,13 +1,14 @@
 package ticketing.billing.app;
 
-import java.time.Instant;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import ticketing.billing.config.BillingProperties;
 import ticketing.billing.config.RabbitConfig;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -15,85 +16,99 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class BillingEventsConsumer {
     private static final Logger log = LoggerFactory.getLogger(BillingEventsConsumer.class);
+    private static final String RETRY_COUNT_HEADER = "x-retry-count";
+    private static final String ATTEMPTS_HEADER = "x-attempts";
+    private static final String ERROR_HEADER = "x-error";
 
-    private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
-    private final CreateInvoice createInvoice;
-    private final CancelEventFunds cancelEventFunds;
-    private final SettlePayout settlePayout;
+    private final BillingEventProcessor processor;
+    private final RabbitTemplate rabbit;
+    private final BillingProperties properties;
 
     public BillingEventsConsumer(
-        JdbcTemplate jdbc,
         ObjectMapper objectMapper,
-        CreateInvoice createInvoice,
-        CancelEventFunds cancelEventFunds,
-        SettlePayout settlePayout
+        BillingEventProcessor processor,
+        RabbitTemplate rabbit,
+        BillingProperties properties
     ) {
-        this.jdbc = jdbc;
         this.objectMapper = objectMapper;
-        this.createInvoice = createInvoice;
-        this.cancelEventFunds = cancelEventFunds;
-        this.settlePayout = settlePayout;
+        this.processor = processor;
+        this.rabbit = rabbit;
+        this.properties = properties;
     }
 
     @RabbitListener(queues = RabbitConfig.QUEUE, autoStartup = "${billing.consumer-enabled:true}")
-    public void onMessage(byte[] payload) {
+    public void onMessage(Message message) {
+        JsonNode envelope;
         try {
-            handleEnvelope(objectMapper.readTree(payload));
+            envelope = objectMapper.readTree(message.getBody());
         } catch (Exception e) {
-            log.warn("billing event handling failed");
-            throw e instanceof RuntimeException runtime ? runtime : new IllegalStateException(e);
+            log.warn("billing event payload is malformed; dead-lettering");
+            deadLetter(message, 1, "malformed_payload");
+            return;
+        }
+        try {
+            processor.handleEnvelope(envelope);
+        } catch (RuntimeException e) {
+            int attempts = retryCount(message) + 1;
+            if (attempts >= properties.getConsumerMaxAttempts()) {
+                log.warn("billing event retry limit reached; dead-lettering attempts={}", attempts);
+                deadLetter(message, attempts, errorText(e));
+                return;
+            }
+            log.warn("billing event handling failed; scheduling retry attempt={}", attempts);
+            sleep(retryDelayMillis(attempts));
+            retry(message, attempts);
         }
     }
 
-    @Transactional
-    public void handleEnvelope(JsonNode envelope) {
-        UUID messageId = UUID.fromString(envelope.path("message_id").asText());
-        String eventType = envelope.path("event_type").asText();
-        int inserted = jdbc.update(
-            "INSERT INTO inbox (message_id, consumer) VALUES (?, ?) ON CONFLICT (message_id) DO NOTHING",
-            messageId,
-            "billing." + eventType.replace('.', '_') + "_consumer"
-        );
-        if (inserted == 0) {
-            return;
+    public static long retryDelayMillis(int attempts) {
+        int exponent = Math.max(0, Math.min(attempts - 1, 4));
+        return Math.min(5_000L, 500L << exponent);
+    }
+
+    private void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        JsonNode data = envelope.path("data");
-        String requestId = envelope.hasNonNull("request_id") ? envelope.path("request_id").asText() : null;
-        Instant now = Instant.now();
-        switch (eventType) {
-            case "order.created" -> createInvoice.handleOrderCreated(
-                UUID.fromString(data.path("order_id").asText()),
-                UUID.fromString(data.path("event_id").asText()),
-                data.path("total_cents").asLong(),
-                data.path("currency_code").asText(),
-                data.path("is_free").asBoolean(),
-                requestId,
-                now
-            );
-            case "order.rejected" -> cancelEventFunds.handleOrderRejected(
-                UUID.fromString(data.path("order_id").asText()),
-                data.path("reason").asText(),
-                requestId,
-                now
-            );
-            case "event.cancelled" -> {
-                boolean settled = cancelEventFunds.handleEventCancelled(
-                    UUID.fromString(data.path("event_id").asText()),
-                    data.path("reason").asText(),
-                    requestId,
-                    now
-                );
-                if (!settled) {
-                    log.warn("event cancellation blocked after payout event_id={}", data.path("event_id").asText());
-                }
+    }
+
+    private void retry(Message message, int attempts) {
+        Message retried = MessageBuilder.fromMessage(message)
+            .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
+            .setHeader(RETRY_COUNT_HEADER, attempts)
+            .build();
+        rabbit.send("", RabbitConfig.QUEUE, retried);
+    }
+
+    private void deadLetter(Message message, int attempts, String error) {
+        Message dead = MessageBuilder.fromMessage(message)
+            .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
+            .setHeader(ATTEMPTS_HEADER, attempts)
+            .setHeader(ERROR_HEADER, error)
+            .build();
+        rabbit.send(properties.getRabbitmqDlqExchange(), properties.getRabbitmqDlqRoutingKey(), dead);
+    }
+
+    private int retryCount(Message message) {
+        Object value = message.getMessageProperties().getHeader(RETRY_COUNT_HEADER);
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value != null) {
+            try {
+                return Integer.parseInt(value.toString());
+            } catch (NumberFormatException ignored) {
+                return 0;
             }
-            case "event.completed" -> settlePayout.handleEventCompleted(
-                UUID.fromString(data.path("event_id").asText()),
-                requestId,
-                now
-            );
-            default -> log.warn("unhandled billing event type={}", eventType);
         }
+        return 0;
+    }
+
+    private String errorText(RuntimeException e) {
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
     }
 }
