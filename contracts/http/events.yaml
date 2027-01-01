@@ -634,6 +634,8 @@ components:
         on_sale_to:
           type: string
           format: date-time
+        on_sale:
+          type: boolean
     TicketTypeUpdate:
       type: object
       properties:

@@ -4,8 +4,8 @@
 event-booking-ms: an event ticketing platform. Learning project, built to production-grade standards. See `README.md`.
 
 ## Current phase
-M8, Hardening and load testing: contract tests, thin-path and full paid-flow E2E,
-cancellation and resilience scenarios, and concurrency/load baselines.
+M7, Frontend: React and TypeScript app in `web/` for buyers, organisers, gate staff
+and admins, working against real services. See `frontend_spec.md`.
 Update this section at each milestone.
 
 ## Read before changing anything
@@ -18,7 +18,7 @@ Update this section at each milestone.
 - `services/billing`, `services/identity`: Java
 - `services/events`, `services/notifications`: Go
 - `tools/`: Python (CI, load tests, fake payment provider)
-- `web/`: React + TypeScript, later
+- `web/`: React + TypeScript, Vite, Tailwind CSS v4, Vitest, Playwright
 
 ## Rules
 - A service reads and writes only its own database schema. No cross-service foreign keys or imports.
@@ -102,6 +102,18 @@ go test ./...
 go vet ./...
 gofmt -l .
 go run ./cmd/worker
+```
+
+Frontend app (`web/`):
+
+```bash
+npm install
+npm run dev
+npm run generate:api
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 Platform tests (`tests/`, runs all services locally):

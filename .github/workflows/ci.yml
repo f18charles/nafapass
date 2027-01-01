@@ -18,6 +18,7 @@ jobs:
       contracts: ${{ steps.detect.outputs.contracts }}
       infra: ${{ steps.detect.outputs.infra }}
       tools: ${{ steps.detect.outputs.tools }}
+      web: ${{ steps.detect.outputs.web }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -33,6 +34,7 @@ jobs:
           echo "contracts=$(jq -c .contracts matrix.json)" >> $GITHUB_OUTPUT
           echo "infra=$(jq -c .infra matrix.json)" >> $GITHUB_OUTPUT
           echo "tools=$(jq -c .tools matrix.json)" >> $GITHUB_OUTPUT
+          echo "web=$(jq -c .web matrix.json)" >> $GITHUB_OUTPUT
 
   contract-validation:
     name: Validate Contracts
@@ -206,6 +208,45 @@ jobs:
           go test ./...
           go vet ./...
           test -z "$(gofmt -l .)"
+
+  web-checks:
+    name: Web Build, Lint, Types, and Tests
+    runs-on: ubuntu-latest
+    needs: detect-changes
+    if: needs.detect-changes.outputs.web == 'true' || github.event_name == 'pull_request'
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check generated API types are current
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/api/generated
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
 
   python-tests:
     name: Python CI Scripts
