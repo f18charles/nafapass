@@ -24,7 +24,7 @@ The service listens on `BILLING_HTTP_PORT` (default `8083`) and exposes:
 - `GET /api/v1/billing/invoices/{invoice_id}` (signed link token or admin session)
 - `GET /api/v1/billing/payment-providers` (configured providers only)
 - `POST /api/v1/billing/payments` (bearer token required)
-- `GET /api/v1/billing/payments/{payment_id}` (bearer token required)
+- `GET /api/v1/billing/payments/{payment_id}` (payment owner or admin bearer token required)
 - `POST /api/v1/billing/callbacks/{provider}` (provider signature verification)
 - Admin-only `POST /api/v1/billing/refunds` and `GET /api/v1/billing/refunds/admin`
 - Session-authenticated `POST /api/v1/billing/deposits` and
@@ -52,6 +52,9 @@ M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
 - Payouts require `event.completed` and admin approval; open refunds block approval;
   cancellation after approval or payment is blocked.
 - Admin endpoints require a session JWT with `admin: true`.
+- Payment reads require the payer identity recorded at creation (`owner_kind` and
+  `owner_subject`) or an admin session. Session payments record the user ID; guest payments
+  record the canonical phone subject.
 
 Flyway migrations live in `migrations/`. Override the directory with `MIGRATIONS_DIR`.
 

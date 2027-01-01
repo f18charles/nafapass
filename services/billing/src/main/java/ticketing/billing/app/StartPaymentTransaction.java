@@ -47,7 +47,7 @@ public class StartPaymentTransaction {
     public record Prepared(PaymentResponse cached, Payment payment, PaymentProvider provider) {}
 
     @Transactional
-    public Prepared prepare(StartPaymentRequest request, String idempotencyKey, Instant now) {
+    public Prepared prepare(StartPaymentRequest request, String idempotencyKey, Instant now, AuthPrincipal principal) {
         Optional<String> cached = idempotency.claim(
             idempotencyKey, ENDPOINT, request, Duration.ofHours(24)
         );
@@ -83,6 +83,8 @@ public class StartPaymentTransaction {
             request.amount_cents(),
             request.currency_code(),
             request.phone(),
+            principal.ownerKind(),
+            principal.ownerSubject(),
             now
         );
         payment.setProviderRef(payment.getId().toString(), now);

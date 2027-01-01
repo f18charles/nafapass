@@ -49,7 +49,7 @@ public class DepositTransaction {
     ) {}
 
     @Transactional
-    public Prepared prepare(PayDepositRequest request, String idempotencyKey, Instant now) {
+    public Prepared prepare(PayDepositRequest request, String idempotencyKey, Instant now, AuthPrincipal principal) {
         Optional<String> cached = idempotency.claim(
             idempotencyKey, ENDPOINT, request, Duration.ofHours(24)
         );
@@ -95,7 +95,8 @@ public class DepositTransaction {
         deposits.flush();
         Payment payment = Payment.pendingDeposit(
             deposit.getId(), provider.name(), deposit.getAmountCents(),
-            deposit.getCurrencyCode(), request.phone(), now
+            deposit.getCurrencyCode(), request.phone(),
+            principal.ownerKind(), principal.ownerSubject(), now
         );
         payment.setProviderRef(payment.getId().toString(), now);
         payments.save(payment);
