@@ -33,6 +33,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/ticketing/orders/{order_id}/tickets",
             get(order_tickets_handler),
         )
+        .route("/api/v1/ticketing/gates/events", get(gate_events_handler))
         .route(
             "/api/v1/ticketing/tickets/{ticket_id}",
             get(get_ticket_handler),
@@ -449,6 +450,70 @@ async fn get_ticket_handler(
             .into_response(),
         Err(error) => error_response(error, &request_id.0),
     }
+}
+
+#[derive(Debug, FromRow)]
+struct GateEventRow {
+    event_id: Uuid,
+    name: String,
+    venue_name: String,
+    starts_at: Option<DateTime<Utc>>,
+    ends_at: Option<DateTime<Utc>>,
+    status: String,
+}
+
+#[derive(Debug, Serialize)]
+struct GateEventItem {
+    event_id: Uuid,
+    name: String,
+    venue_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starts_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ends_at: Option<DateTime<Utc>>,
+    status: String,
+}
+
+async fn gate_events_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match state.auth.authenticate(&headers).await {
+        Ok(auth) => auth,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    let staff_id = match staff_id_from_subject(&auth.subject) {
+        Ok(staff_id) => staff_id,
+        Err(error) => return error_response(error, &request_id.0),
+    };
+    let rows = sqlx::query_as::<_, GateEventRow>(
+        "SELECT e.event_id, e.name, e.venue_name, e.starts_at, e.ends_at, e.status \
+         FROM events e JOIN event_staff s ON s.event_id = e.event_id \
+         WHERE s.user_id = $1 ORDER BY e.starts_at NULLS LAST, e.event_id",
+    )
+    .bind(staff_id)
+    .fetch_all(&state.pool)
+    .await;
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to list gate events");
+            return error_response(CodedError::internal("database error"), &request_id.0);
+        }
+    };
+    let items: Vec<GateEventItem> = rows
+        .into_iter()
+        .map(|row| GateEventItem {
+            event_id: row.event_id,
+            name: row.name,
+            venue_name: row.venue_name,
+            starts_at: row.starts_at,
+            ends_at: row.ends_at,
+            status: row.status,
+        })
+        .collect();
+    (StatusCode::OK, Json(json!({ "items": items }))).into_response()
 }
 
 #[derive(Debug, Deserialize)]
