@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/f18charles/nafapass/services/events/internal/app"
@@ -66,18 +68,26 @@ func formatTime(value time.Time) string {
 }
 
 type eventResponse struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	VenueName   string `json:"venue_name"`
-	Timezone    string `json:"timezone"`
-	Status      string `json:"status"`
-	Version     int64  `json:"version"`
-	StartsAt    string `json:"starts_at"`
-	EndsAt      string `json:"ends_at"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	VenueName          string `json:"venue_name"`
+	Timezone           string `json:"timezone"`
+	Status             string `json:"status"`
+	PerIDLimit         int    `json:"per_id_limit"`
+	Version            int64  `json:"version"`
+	StartsAt           string `json:"starts_at"`
+	EndsAt             string `json:"ends_at"`
+	StartingPriceCents *int64 `json:"starting_price_cents,omitempty"`
+	CurrencyCode       string `json:"currency_code,omitempty"`
+	SoldOut            *bool  `json:"sold_out,omitempty"`
 }
 
 func toEventResponse(event domain.Event) eventResponse {
+	limit := event.PerIDLimit
+	if limit <= 0 {
+		limit = 4
+	}
 	return eventResponse{
 		ID:          event.ID,
 		Name:        event.Name,
@@ -85,6 +95,7 @@ func toEventResponse(event domain.Event) eventResponse {
 		VenueName:   event.VenueName,
 		Timezone:    event.Timezone,
 		Status:      string(event.Status),
+		PerIDLimit:  limit,
 		Version:     event.Version,
 		StartsAt:    formatTime(event.StartsAt),
 		EndsAt:      formatTime(event.EndsAt),
@@ -122,6 +133,7 @@ type createEventRequest struct {
 	Timezone    string `json:"timezone"`
 	StartsAt    string `json:"starts_at"`
 	EndsAt      string `json:"ends_at"`
+	PerIDLimit  int    `json:"per_id_limit"`
 }
 
 func (s *server) createEventHandler(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +163,7 @@ func (s *server) createEventHandler(w http.ResponseWriter, r *http.Request) {
 		Timezone:    request.Timezone,
 		StartsAt:    startsAt,
 		EndsAt:      endsAt,
+		PerIDLimit:  request.PerIDLimit,
 	})
 	if err != nil {
 		writeServiceError(w, r, err)
@@ -165,9 +178,46 @@ func (s *server) listEventsHandler(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, r, err)
 		return
 	}
+	query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	items := make([]eventResponse, 0, len(events))
 	for _, event := range events {
-		items = append(items, toEventResponse(event))
+		if query != "" &&
+			!strings.Contains(strings.ToLower(event.Name), query) &&
+			!strings.Contains(strings.ToLower(event.VenueName), query) {
+			continue
+		}
+		response := toEventResponse(event)
+		ticketTypes, err := s.publicTicketTypes(r.Context(), event, RequestIDFrom(r))
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		if len(ticketTypes) > 0 {
+			minPrice := ticketTypes[0].PriceCents
+			for _, ticketType := range ticketTypes[1:] {
+				if ticketType.PriceCents < minPrice {
+					minPrice = ticketType.PriceCents
+				}
+			}
+			response.StartingPriceCents = &minPrice
+			response.CurrencyCode = ticketTypes[0].CurrencyCode
+			soldOut := true
+			hasOnSale := false
+			for _, ticketType := range ticketTypes {
+				if !ticketType.OnSale {
+					continue
+				}
+				hasOnSale = true
+				if ticketType.Remaining > 0 {
+					soldOut = false
+				}
+			}
+			if !hasOnSale {
+				soldOut = false
+			}
+			response.SoldOut = &soldOut
+		}
+		items = append(items, response)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -200,6 +250,7 @@ type updateEventRequest struct {
 	Timezone    *string `json:"timezone"`
 	StartsAt    *string `json:"starts_at"`
 	EndsAt      *string `json:"ends_at"`
+	PerIDLimit  *int    `json:"per_id_limit"`
 }
 
 func (s *server) updateEventHandler(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +272,7 @@ func (s *server) updateEventHandler(w http.ResponseWriter, r *http.Request) {
 		Description: request.Description,
 		VenueName:   request.VenueName,
 		Timezone:    request.Timezone,
+		PerIDLimit:  request.PerIDLimit,
 	}
 	if request.StartsAt != nil {
 		parsed, err := parseTime(*request.StartsAt)
@@ -281,6 +333,74 @@ func (s *server) cancelEventHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, toEventResponse(event))
+}
+
+type publicTicketTypeResponse struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	PriceCents   int64  `json:"price_cents"`
+	CurrencyCode string `json:"currency_code"`
+	Capacity     int    `json:"capacity"`
+	Remaining    int    `json:"remaining"`
+	OnSale       bool   `json:"on_sale"`
+	OnSaleFrom   string `json:"on_sale_from"`
+	OnSaleTo     string `json:"on_sale_to"`
+}
+
+func (s *server) publicTicketTypes(ctx context.Context, event domain.Event, requestID string) ([]publicTicketTypeResponse, error) {
+	ticketTypes, err := s.svc.Repo.ListTicketTypes(ctx, event.ID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]publicTicketTypeResponse, 0, len(ticketTypes))
+	for _, ticketType := range ticketTypes {
+		remaining := ticketType.Capacity
+		if s.svc.Capacity != nil {
+			capacity, err := s.svc.Capacity.CheckCapacity(ctx, app.CapacityRequest{
+				EventID:          event.ID,
+				TicketTypeID:     ticketType.ID,
+				ProposedCapacity: ticketType.Capacity,
+				RequestID:        requestID,
+			})
+			if err != nil {
+				return nil, app.ErrUnavailable
+			}
+			remaining = ticketType.Capacity - capacity.CurrentSold - capacity.CurrentHeld
+			if remaining < 0 {
+				remaining = 0
+			}
+		}
+		items = append(items, publicTicketTypeResponse{
+			ID:           ticketType.ID,
+			Name:         ticketType.Name,
+			PriceCents:   ticketType.PriceCents,
+			CurrencyCode: ticketType.CurrencyCode,
+			Capacity:     ticketType.Capacity,
+			Remaining:    remaining,
+			OnSale:       ticketType.OnSale,
+			OnSaleFrom:   formatTime(ticketType.OnSaleFrom),
+			OnSaleTo:     formatTime(ticketType.OnSaleTo),
+		})
+	}
+	return items, nil
+}
+
+func (s *server) listPublicTicketTypesHandler(w http.ResponseWriter, r *http.Request) {
+	event, err := s.svc.GetEvent(r.Context(), r.PathValue("event_id"))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	if event.Status != domain.StatusPublished {
+		WriteError(w, r, http.StatusNotFound, "events.not_found", "event not found")
+		return
+	}
+	items, err := s.publicTicketTypes(r.Context(), event, RequestIDFrom(r))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 type addTicketTypeRequest struct {

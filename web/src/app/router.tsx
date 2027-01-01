@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { ComingSoon } from '../features/common/ComingSoon';
+import { EventListPage } from '../features/events/EventListPage';
+import { EventPage } from '../features/events/EventPage';
 import { PublicLayout, RoleLayout } from './layouts';
 
 function Public({ children }: { children: ReactNode }) {
@@ -19,7 +21,7 @@ export function AppRouter() {
           path="/"
           element={
             <Public>
-              <ComingSoon title="Events" />
+              <EventListPage />
             </Public>
           }
         />
@@ -27,7 +29,7 @@ export function AppRouter() {
           path="/events/:id"
           element={
             <Public>
-              <ComingSoon title="Event details" />
+              <EventPage />
             </Public>
           }
         />

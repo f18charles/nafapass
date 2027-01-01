@@ -113,7 +113,7 @@ async fn postgres_update_capacity(
 ) -> Result<(), CodedError> {
     sqlx::query(
         "UPDATE inventory SET capacity = $1, version = version + 1, updated_at = now() \
-         WHERE ticket_type_id = $2",
+         WHERE ticket_type_id = $2 AND capacity <> $1",
     )
     .bind(capacity)
     .bind(ticket_type_id)

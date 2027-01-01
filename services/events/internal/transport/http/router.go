@@ -36,6 +36,7 @@ func NewRouter(deps Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/v1/events/events/{event_id}", s.updateEventHandler)
 	mux.HandleFunc("POST /api/v1/events/events/{event_id}/publish", s.publishEventHandler)
 	mux.HandleFunc("POST /api/v1/events/events/{event_id}/cancel", s.cancelEventHandler)
+	mux.HandleFunc("GET /api/v1/events/events/{event_id}/ticket-types", s.listPublicTicketTypesHandler)
 	mux.HandleFunc("POST /api/v1/events/events/{event_id}/ticket-types", s.addTicketTypeHandler)
 	mux.HandleFunc("PATCH /api/v1/events/events/{event_id}/ticket-types/{ticket_type_id}", s.updateTicketTypeHandler)
 	mux.HandleFunc("DELETE /api/v1/events/events/{event_id}/ticket-types/{ticket_type_id}", s.removeTicketTypeHandler)

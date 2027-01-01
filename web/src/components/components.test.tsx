@@ -29,8 +29,8 @@ describe('shared components', () => {
       <QuantityStepper value={4} max={4} onChange={onChange} reason="Limit is 4 per ID" />,
     );
     expect(screen.getByText('Limit is 4 per ID')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Increase quantity' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity' }));
+    expect(screen.getByRole('button', { name: 'Increase Quantity' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease Quantity' }));
     expect(onChange).toHaveBeenCalledWith(3);
   });
 

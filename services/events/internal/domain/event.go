@@ -40,6 +40,7 @@ type Event struct {
 	StartsAt    time.Time
 	EndsAt      time.Time
 	Status      EventStatus
+	PerIDLimit  int
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

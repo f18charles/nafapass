@@ -17,6 +17,7 @@ type CreateEventInput struct {
 	Timezone    string
 	StartsAt    time.Time
 	EndsAt      time.Time
+	PerIDLimit  int
 }
 
 func (s *Service) CreateEvent(ctx context.Context, orgID string, input CreateEventInput) (domain.Event, error) {
@@ -28,6 +29,12 @@ func (s *Service) CreateEvent(ctx context.Context, orgID string, input CreateEve
 		timezone, input.StartsAt, input.EndsAt); err != nil {
 		return domain.Event{}, err
 	}
+	if input.PerIDLimit == 0 {
+		input.PerIDLimit = 4
+	}
+	if input.PerIDLimit < 1 {
+		return domain.Event{}, &domain.ValidationError{Message: "per_id_limit must be at least 1"}
+	}
 	event := domain.Event{
 		ID:          ids.New(),
 		OrgID:       orgID,
@@ -38,6 +45,7 @@ func (s *Service) CreateEvent(ctx context.Context, orgID string, input CreateEve
 		StartsAt:    input.StartsAt.UTC(),
 		EndsAt:      input.EndsAt.UTC(),
 		Status:      domain.StatusDraft,
+		PerIDLimit:  input.PerIDLimit,
 		Version:     1,
 	}
 	if err := s.Repo.CreateEvent(ctx, event); err != nil {
@@ -69,6 +77,7 @@ type EventPatchInput struct {
 	Timezone    *string
 	StartsAt    *time.Time
 	EndsAt      *time.Time
+	PerIDLimit  *int
 }
 
 func (s *Service) UpdateEvent(ctx context.Context, orgID, eventID string, expectedVersion int64,
@@ -110,6 +119,12 @@ func (s *Service) UpdateEvent(ctx context.Context, orgID, eventID string, expect
 	if patch.EndsAt != nil {
 		next.EndsAt = patch.EndsAt.UTC()
 	}
+	if patch.PerIDLimit != nil {
+		if *patch.PerIDLimit < 1 {
+			return domain.Event{}, &domain.ValidationError{Message: "per_id_limit must be at least 1"}
+		}
+		next.PerIDLimit = *patch.PerIDLimit
+	}
 	if err := domain.ValidateEventDraft(next.Name, next.Description, next.VenueName,
 		next.Timezone, next.StartsAt, next.EndsAt); err != nil {
 		return domain.Event{}, err
@@ -140,6 +155,7 @@ func (s *Service) UpdateEvent(ctx context.Context, orgID, eventID string, expect
 		Timezone:    patch.Timezone,
 		StartsAt:    patch.StartsAt,
 		EndsAt:      patch.EndsAt,
+		PerIDLimit:  patch.PerIDLimit,
 	}
 	updated, err := s.Repo.UpdateEvent(ctx, eventID, orgID, event.Version, repoPatch, outbox)
 	if err != nil {
