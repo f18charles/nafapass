@@ -145,7 +145,7 @@ class CallbackReconciliationIntegrationTests {
         var invoice = invoices.findByOrderId(orderId).orElseThrow();
         String providerRef = "forged-" + UUID.randomUUID();
         Payment payment = Payment.pendingInvoice(
-            invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now()
+            invoice.getId(), orderId, "fake", 10000, "KES", null, "session", "test-owner", Instant.now()
         );
         payment.setProviderRef(providerRef, Instant.now());
         payments.save(payment);
@@ -178,7 +178,7 @@ class CallbackReconciliationIntegrationTests {
             .isEqualTo("pending_match");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox", Integer.class)).isZero();
 
-        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now());
+        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, "session", "test-owner", Instant.now());
         payment.setProviderRef(ref, Instant.now());
         payments.save(payment);
         handleCallback.matchEarlyCallbacks("fake", ref, Instant.now());
@@ -226,7 +226,7 @@ class CallbackReconciliationIntegrationTests {
         HttpResponse<String> providerResponse = client.send(request, HttpResponse.BodyHandlers.ofString());
         String ref = objectMapper.readTree(providerResponse.body()).path("payment_ref").asText();
 
-        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now());
+        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, "session", "test-owner", Instant.now());
         payment.setProviderRef(ref, Instant.now());
         payments.save(payment);
 
@@ -255,7 +255,7 @@ class CallbackReconciliationIntegrationTests {
         HttpResponse<String> providerResponse = client.send(request, HttpResponse.BodyHandlers.ofString());
         String ref = objectMapper.readTree(providerResponse.body()).path("payment_ref").asText();
 
-        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now());
+        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, "session", "test-owner", Instant.now());
         payment.setProviderRef(ref, Instant.now());
         payments.save(payment);
 

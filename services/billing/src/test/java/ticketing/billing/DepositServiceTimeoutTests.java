@@ -22,6 +22,7 @@ import ticketing.billing.adapter.persistence.PaymentRepository;
 import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
 import ticketing.billing.adapter.provider.ProviderException;
+import ticketing.billing.app.AuthPrincipal;
 import ticketing.billing.app.DepositResponse;
 import ticketing.billing.app.DepositService;
 import ticketing.billing.app.DepositTransaction;
@@ -67,7 +68,9 @@ class DepositServiceTimeoutTests {
         PayDepositRequest request = new PayDepositRequest(
             eventId, orgId, 1_000_000, 200_000, "KES", "fake", null
         );
-        DepositResponse response = service.pay(request, "key-1", Instant.now());
+        UUID ownerId = UUID.randomUUID();
+        AuthPrincipal principal = new AuthPrincipal(ownerId.toString(), "session", ownerId, false, null);
+        DepositResponse response = service.pay(request, "key-1", Instant.now(), principal);
 
         assertThat(response.state()).isEqualTo("pending");
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);

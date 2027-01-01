@@ -23,6 +23,7 @@ import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
 import ticketing.billing.adapter.provider.ProviderException;
 import ticketing.billing.adapter.provider.ProviderPayment;
+import ticketing.billing.app.AuthPrincipal;
 import ticketing.billing.app.HandleCallback;
 import ticketing.billing.app.IdempotencyGuard;
 import ticketing.billing.app.PaymentResponse;
@@ -68,7 +69,9 @@ class StartPaymentTimeoutTests {
             transactions, properties, metrics, mock(HandleCallback.class)
         );
         StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
-        PaymentResponse response = service.start(request, "key-1", Instant.now());
+        UUID ownerId = UUID.randomUUID();
+        AuthPrincipal principal = new AuthPrincipal(ownerId.toString(), "session", ownerId, false, null);
+        PaymentResponse response = service.start(request, "key-1", Instant.now(), principal);
 
         assertThat(response.status()).isEqualTo(PaymentStatus.pending.name());
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
@@ -112,7 +115,9 @@ class StartPaymentTimeoutTests {
             transactions, properties, metrics, mock(HandleCallback.class)
         );
         StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
-        PaymentResponse response = service.start(request, "key-failed", Instant.now());
+        UUID ownerId = UUID.randomUUID();
+        AuthPrincipal principal = new AuthPrincipal(ownerId.toString(), "session", ownerId, false, null);
+        PaymentResponse response = service.start(request, "key-failed", Instant.now(), principal);
 
         assertThat(response.status()).isEqualTo(PaymentStatus.failed.name());
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
