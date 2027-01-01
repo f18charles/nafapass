@@ -54,33 +54,191 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      - postgres
-      - redis
-      - rabbitmq
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:80/health"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  # ------------------------------------------------------------------
-  # Fake payment provider — runs in the "tools" profile only.
-  #   docker compose -f infra/compose.yaml --profile tools up
-  # ------------------------------------------------------------------
   fake-payment-provider:
-    build:
-      context: .
-      dockerfile: tools/fake_payment_provider/Dockerfile
+    image: nafapass-fake-payment-provider:${NAFAPASS_IMAGE_TAG:-latest}
     container_name: nafapass-fake-payment
-    profiles:
-      - tools
     environment:
       FAKE_PROVIDER_PORT: "8091"
-      FAKE_PROVIDER_CALLBACK_URL: "http://host.docker.internal:8081/api/v1/billing/callbacks/fake"
+      FAKE_PROVIDER_CALLBACK_URL: "http://billing:8080/api/v1/billing/callbacks/fake"
     ports:
       - "8091:8091"
+
+  identity:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-identity:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-identity
+    environment:
+      IDENTITY_HTTP_PORT: "8080"
+      DATABASE_URL: "jdbc:postgresql://postgres:5432/nafapass?currentSchema=identity"
+      DATABASE_USER: identity_user
+      DATABASE_PASSWORD: identity_user_pw
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      AUTH_ISSUER: nafapass-identity
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  events:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-events:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-events
+    environment:
+      EVENTS_HTTP_ADDR: "0.0.0.0:8080"
+      DATABASE_URL: "postgres://events_user:events_user_pw@postgres:5432/nafapass"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      IDENTITY_RPC_URL: "http://identity:8080"
+      BOOKING_RPC_URL: "http://booking:8080"
+      BILLING_RPC_URL: "http://billing:8080"
+      AUTH_JWKS_URL: "http://identity:8080/api/v1/identity/.well-known/jwks.json"
+      AUTH_ISSUER: nafapass-identity
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  booking:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-booking:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-booking
+    environment:
+      BOOKING_HTTP_ADDR: "0.0.0.0:8080"
+      DATABASE_URL: "postgres://booking_user:booking_user_pw@postgres:5432/nafapass"
+      REDIS_URL: "redis://redis:6379"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      RABBITMQ_BOOKING_QUEUE: booking.inbox
+      RABBITMQ_CONSUMER_TAG: booking
+      RABBITMQ_DLQ_EXCHANGE: ".booking"
+      RABBITMQ_DLQ_QUEUE: ".booking.dlq"
+      RABBITMQ_DLQ_ROUTING_KEY: booking.dlq
+      RABBITMQ_MAX_ATTEMPTS: "5"
+      HOLDER_ID_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      AUTH_JWKS_URL: "http://identity:8080/api/v1/identity/.well-known/jwks.json"
+      AUTH_ISSUER: nafapass-identity
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  billing:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-billing:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-billing
+    environment:
+      BILLING_HTTP_PORT: "8080"
+      DATABASE_URL: "jdbc:postgresql://postgres:5432/nafapass?currentSchema=billing"
+      DATABASE_USER: billing_user
+      DATABASE_PASSWORD: billing_user_pw
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      RABBITMQ_DLQ_EXCHANGE: ".billing"
+      RABBITMQ_DLQ_QUEUE: ".billing.dlq"
+      RABBITMQ_DLQ_ROUTING_KEY: billing.dlq
+      BILLING_CONSUMER_MAX_ATTEMPTS: "5"
+      AUTH_ISSUER: nafapass-identity
+      AUTH_JWKS_URL: "http://identity:8080/api/v1/identity/.well-known/jwks.json"
+      BILLING_INVOICE_LINK_HMAC_SECRET: replace-with-local-invoice-link-secret
+      FAKE_PROVIDER_URL: "http://fake-payment-provider:8091"
+      FAKE_PROVIDER_WEBHOOK_SECRET: fake-secret
+      BILLING_CALLBACK_URL: "http://billing:8080/api/v1/billing/callbacks/fake"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      fake-payment-provider:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ticketing:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-ticketing:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-ticketing
+    environment:
+      TICKETING_HTTP_ADDR: "0.0.0.0:8080"
+      DATABASE_URL: "postgres://ticketing_user:ticketing_user_pw@postgres:5432/nafapass"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      RABBITMQ_TICKETING_QUEUE: ticketing.inbox
+      RABBITMQ_CONSUMER_TAG: ticketing
+      RABBITMQ_DLQ_EXCHANGE: ".ticketing"
+      RABBITMQ_DLQ_QUEUE: ".ticketing.dlq"
+      RABBITMQ_DLQ_ROUTING_KEY: ticketing.dlq
+      RABBITMQ_MAX_ATTEMPTS: "5"
+      AUTH_JWKS_URL: "http://identity:8080/api/v1/identity/.well-known/jwks.json"
+      AUTH_ISSUER: nafapass-identity
+      TICKET_LINK_HMAC_SECRET: replace-with-local-test-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notifications:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-notifications:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-notifications
+    environment:
+      NOTIFICATIONS_HTTP_ADDR: "0.0.0.0:8080"
+      DATABASE_URL: "postgres://notifications_user:notifications_user_pw@postgres:5432/nafapass"
+      RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/%2f"
+      RABBITMQ_EXCHANGE: ".events"
+      RABBITMQ_PRIORITY_QUEUE: notifications.priority
+      RABBITMQ_BULK_QUEUE: notifications.bulk
+      RABBITMQ_DLQ_EXCHANGE: ".notifications"
+      RABBITMQ_DLQ_QUEUE: ".notifications.dlq"
+      RABBITMQ_DLQ_ROUTING_KEY: notifications.dlq
+      NOTIFICATIONS_EMAIL_PROVIDER: fake
+      NOTIFICATIONS_SMS_PROVIDER: fake
+      NOTIFICATIONS_TICKET_LINK_BASE_URL: "http://localhost:8080/api/v1/ticketing/tickets"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  web:
+    image: ${NAFAPASS_IMAGE_NAMESPACE:-fco1000}/nafapass-web:${NAFAPASS_IMAGE_TAG:-latest}
+    container_name: nafapass-web
+    environment:
+      API_UPSTREAM: "http://gateway:80"
+    ports:
+      - "${NAFAPASS_WEB_PORT:-3000}:8080"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   pgdata:
