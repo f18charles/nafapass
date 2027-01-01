@@ -106,14 +106,17 @@ python -m fake_payment_provider --port 8091
 # Override with --callback-url.
 ```
 
-### Docker Compose profile
+### Docker Compose
 
 ```bash
-# Bring up infra + the fake provider
-docker compose -f infra/compose.yaml --profile tools up
+# Bring up the full stack including the fake provider
+make up
+
+# Or bring up only the fake provider
+docker compose -f infra/compose.yaml up -d fake-payment-provider
 
 # The fake provider is available at http://localhost:8091
-# Its default callback targets the Billing service on port 8081 (via host.docker.internal).
+# Billing passes its container callback URL when initiating payments.
 ```
 
 ### Endpoints
