@@ -295,6 +295,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /events/{event_id}/money:
+    get:
+      summary: Organiser view of deposit, fees, sales, and payout for one event.
+      operationId: getEventMoney
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Deposit and payout figures for the event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventMoney'
+        '401':
+          description: Missing or invalid session token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Caller is not a member of the event's organisation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event has no deposit or payout record or is unknown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /payouts:
     get:
       summary: Admin list of payouts.
@@ -492,6 +531,40 @@ components:
           type: integer
         shortfall_cents:
           type: integer
+    EventMoney:
+      type: object
+      required: [event_id, org_id, currency_code, gross_cents, refunds_cents, fees_cents, estimated_payout_cents]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        org_id:
+          type: string
+          format: uuid
+        currency_code:
+          type: string
+        gross_cents:
+          type: integer
+          minimum: 0
+        refunds_cents:
+          type: integer
+          minimum: 0
+        fees_cents:
+          type: integer
+          minimum: 0
+        deposit_cents:
+          type: integer
+          minimum: 0
+        estimated_payout_cents:
+          type: integer
+        deposit:
+          oneOf:
+            - $ref: '#/components/schemas/Deposit'
+            - type: 'null'
+        payout:
+          oneOf:
+            - $ref: '#/components/schemas/Payout'
+            - type: 'null'
     Payout:
       type: object
       properties:

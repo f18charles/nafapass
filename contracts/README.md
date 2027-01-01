@@ -233,6 +233,42 @@ Raw unescaped concatenation of payload fields is not permitted.
   failure, bounce, and crash-after-send. No new service or dependency is required.
 - Logs never contain OTP codes, single-use links, full email/phone, or raw payloads.
 
+### Frontend API additions (M7)
+
+- **Public ticket types**: `GET /api/v1/events/events/{event_id}/ticket-types` is
+  unauthenticated. It returns ticket types for a published event, with `remaining`
+  seats (capacity less sold and live holds) so buyers can pick tickets before holding
+  them. Unknown or unpublished events return 404.
+- **Per-ID limit**: events carry `per_id_limit` (integer at least 1, default 4),
+  settable by an approved organiser on create and edit. Booking enforces the limit
+  across all paid and pending orders for the same identity document and event, and
+  returns 409 `booking.id_limit_reached` when exceeded.
+- **Organiser events and staff**: `GET /api/v1/events/organiser/events`,
+  `GET /api/v1/events/organiser/events/{event_id}/stats`,
+  `GET /api/v1/events/events/{event_id}/staff`, and
+  `DELETE /api/v1/events/events/{event_id}/staff/{user_id}` require a session bearer
+  token with an `org_id` claim that owns the event. Non-owners receive 403; missing
+  events receive 404.
+- **Order history**: `GET /api/v1/booking/orders` requires a session bearer token and
+  returns only the signed-in account's orders. Guest orders remain reachable through
+  their guest token or signed ticket links.
+- **Order tickets**: `GET /api/v1/ticketing/orders/{order_id}/tickets` accepts a
+  session or guest bearer token that matches the buyer, or a signed order link token
+  with an expiry. Invalid or expired tokens receive 401/403. While issuance is in
+  progress the response status is `issuing` with an empty ticket list; issued tickets
+  carry server-issued codes only.
+- **Gate events**: `GET /api/v1/ticketing/gates/events` requires a session bearer token
+  and lists only events in which the caller is assigned staff.
+- **Admin queues**: `GET /api/v1/identity/admin/organisers` requires an admin session
+  (403 otherwise) and defaults to pending organisations. `GET
+  /api/v1/billing/refunds/admin` and the payout endpoints already require admin.
+- **Organiser money**: `GET /api/v1/billing/events/{event_id}/money` requires a session
+  bearer token whose `org_id` matches the event's organisation (403 otherwise). It
+  exposes the deposit, sales totals, fees, and estimated or actual payout.
+- **Signed guest links**: buyer order links are signed and expire. Tokens are never
+  stored in `localStorage` or written to logs, and identity document values are never
+  placed in URLs.
+
 ## 3. Asynchronous event schemas (`contracts/events/`)
 
 One versioned JSON Schema per message. Every schema wraps its payload in a standard envelope:

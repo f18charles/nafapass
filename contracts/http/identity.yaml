@@ -277,6 +277,39 @@ paths:
                     items:
                       type: object
                       additionalProperties: true
+  /admin/organisers:
+    get:
+      summary: Admin list of organiser organisations awaiting approval.
+      operationId: listPendingOrganisers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+            default: pending
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Organiser organisations in the requested state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Organisation'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /admin/organisers/approve:
     post:
       summary: Admin decision to approve or reject an organiser organisation.
@@ -458,6 +491,9 @@ components:
         status:
           type: string
           enum: [pending, approved, rejected]
+        created_at:
+          type: string
+          format: date-time
     RegisterRequest:
       type: object
       required: [email, password]

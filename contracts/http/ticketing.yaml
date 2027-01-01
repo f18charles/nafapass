@@ -8,6 +8,79 @@ info:
 servers:
   - url: /api/v1/ticketing
 paths:
+  /orders/{order_id}/tickets:
+    get:
+      summary: Buyer view of all tickets for an order.
+      description: >
+        Requires either a session or guest bearer token that matches the order, or a signed
+        order link token that expires. While tickets are still being issued the response
+        has status issuing and an empty ticket list.
+      operationId: getOrderTickets
+      parameters:
+        - name: order_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: token
+          in: query
+          required: false
+          description: Signed buyer link token for this order; expires.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Ticket stubs for the order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderTickets'
+        '401':
+          description: Missing bearer token or buyer link token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Invalid or expired buyer link, or token belongs to another buyer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown order.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /gates/events:
+    get:
+      summary: Events assigned to the signed-in gate staff member.
+      operationId: listGateEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Assigned events.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/GateEvent'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /tickets/{ticket_id}:
     get:
       summary: View or render versioned HTML ticket (ADR 012).
@@ -116,6 +189,11 @@ paths:
                   denied_count:
                     type: integer
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     RequestId:
       name: X-Request-Id
@@ -131,6 +209,80 @@ components:
       schema:
         type: string
   schemas:
+    OrderTickets:
+      type: object
+      required: [order_id, event_id, event_name, venue_name, ticket_count, issued_count, tickets]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+        event_name:
+          type: string
+        venue_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        ticket_count:
+          type: integer
+          minimum: 0
+        issued_count:
+          type: integer
+          minimum: 0
+        tickets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Ticket'
+    Ticket:
+      type: object
+      required: [id, ticket_type_id, seat_no, code, status, position]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ticket_type_id:
+          type: string
+          format: uuid
+        seat_no:
+          type: integer
+          minimum: 1
+        code:
+          type: string
+        status:
+          type: string
+          enum: [valid, used, void]
+        used_at:
+          type: string
+          format: date-time
+        position:
+          type: integer
+          minimum: 1
+    GateEvent:
+      type: object
+      required: [event_id, name, venue_name, status]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        venue_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [published, cancelled, completed]
     CheckInResponse:
       type: object
       required: [status]

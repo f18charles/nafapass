@@ -28,6 +28,7 @@
         "venue_name": { "type": "string" },
         "starts_at": { "type": "string", "format": "date-time" },
         "ends_at": { "type": "string", "format": "date-time" },
+        "per_id_limit": { "type": "integer", "minimum": 1 },
         "ticket_types": {
           "type": "array",
           "items": {
