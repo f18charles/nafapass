@@ -2,8 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
-import { ApiError, getOrder, startPayment } from '../../api/client';
-import type { Order } from '../../api/types';
+import {
+  ApiError,
+  getOrder,
+  getPayment,
+  listPaymentProviders,
+  startPayment,
+} from '../../api/client';
+import type { Order, PaymentProvider } from '../../api/types';
 import { Button } from '../../components/Button';
 import { HoldTimer } from '../../components/HoldTimer';
 import { TextField } from '../../components/TextField';
@@ -13,15 +19,23 @@ import { isPhone } from '../../lib/validation';
 import { newIdempotencyKey, readSession, removeSession, writeSession } from '../../lib/storage';
 import type { CheckoutOrderState } from './DetailsPage';
 
+interface PayForm {
+  provider: PaymentProvider;
+  phone: string;
+}
+
 interface PayState {
   paymentStarted: boolean;
   unknown: boolean;
+  paymentId?: string;
+  attempt?: PayForm;
 }
 
-interface PayForm {
-  provider: 'mpesa' | 'card' | 'fake';
-  phone: string;
-}
+const PROVIDER_LABELS: Record<PaymentProvider, string> = {
+  mpesa: 'M-Pesa',
+  card: 'Card',
+  fake: 'Test payment (fake provider)',
+};
 
 export function PayPage() {
   const navigate = useNavigate();
@@ -41,12 +55,39 @@ export function PayPage() {
   };
   const [paymentStarted, setPaymentStarted] = useState(initialState.paymentStarted);
   const [unknown, setUnknown] = useState(initialState.unknown);
+  const [paymentId, setPaymentId] = useState<string | null>(initialState.paymentId ?? null);
+  const lastAttempt = useRef<PayForm | null>(initialState.attempt ?? null);
   const fakeEnabled = import.meta.env.VITE_ENABLE_FAKE_PAYMENT === 'true';
 
-  const { register, handleSubmit, watch, formState: { errors } } = useForm<PayForm>({
+  const {
+    register,
+    handleSubmit,
+    watch,
+    getValues,
+    setValue,
+    formState: { errors },
+  } = useForm<PayForm>({
     defaultValues: { provider: fakeEnabled ? 'fake' : 'mpesa', phone: stored?.phone ?? '' },
   });
   const provider = watch('provider');
+
+  const providersQuery = useQuery({
+    queryKey: ['payment-providers'],
+    queryFn: listPaymentProviders,
+    staleTime: 60_000,
+  });
+  const visibleProviders =
+    providersQuery.data === undefined
+      ? null
+      : providersQuery.data.filter((name) => name !== 'fake' || fakeEnabled);
+
+  useEffect(() => {
+    if (!providersQuery.data) return;
+    const visible = providersQuery.data.filter((name) => name !== 'fake' || fakeEnabled);
+    if (visible.length > 0 && !visible.includes(provider)) {
+      setValue('provider', visible[0]);
+    }
+  }, [providersQuery.data, fakeEnabled, provider, setValue]);
 
   const orderQuery = useQuery({
     queryKey: ['checkout-order', orderId],
@@ -54,6 +95,13 @@ export function PayPage() {
     enabled: Boolean(orderId) && paymentStarted,
     refetchInterval: (query) =>
       query.state.data?.status === 'pending' && paymentStarted ? 1500 : false,
+  });
+
+  const paymentQuery = useQuery({
+    queryKey: ['checkout-payment', paymentId],
+    queryFn: () => getPayment(paymentId!),
+    enabled: Boolean(paymentId) && paymentStarted && !unknown,
+    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 1500 : false),
   });
 
   useEffect(() => {
@@ -69,6 +117,17 @@ export function PayPage() {
       setTerminalError('This order was refunded.');
     }
   }, [orderQuery.data, navigate, stateKey]);
+
+  useEffect(() => {
+    if (paymentQuery.data?.status !== 'failed') return;
+    removeSession(keyKey);
+    setPaymentStarted(false);
+    setUnknown(false);
+    setPaymentId(null);
+    lastAttempt.current = null;
+    setError('The payment failed. Your order is still valid, so you can try again.');
+    writeSession(stateKey, { paymentStarted: false, unknown: false } satisfies PayState);
+  }, [paymentQuery.data, keyKey, stateKey]);
 
   useEffect(() => {
     if (!stored) return;
@@ -97,8 +156,10 @@ export function PayPage() {
   }
 
   async function pay(values: PayForm) {
-    if (lock.current || submitting || paymentStarted || !order) return;
+    if (lock.current || submitting || !order) return;
+    if (paymentStarted && !unknown) return;
     lock.current = true;
+    lastAttempt.current = values;
     setError(null);
     setSubmitting(true);
     try {
@@ -109,7 +170,7 @@ export function PayPage() {
           writeSession(keyKey, key);
           return key;
         })();
-      await startPayment(
+      const payment = await startPayment(
         {
           order_id: order.id!,
           amount_cents: order.total_cents!,
@@ -119,15 +180,33 @@ export function PayPage() {
         },
         idempotencyKey,
       );
+      if (payment.status === 'failed') {
+        removeSession(keyKey);
+        setPaymentStarted(false);
+        setUnknown(false);
+        setPaymentId(null);
+        lastAttempt.current = null;
+        setError('The payment failed. Your order is still valid, so you can try again.');
+        persist({ paymentStarted: false, unknown: false });
+        return;
+      }
       setPaymentStarted(true);
       setUnknown(false);
-      persist({ paymentStarted: true, unknown: false });
+      setPaymentId(payment.id ?? null);
+      persist({ paymentStarted: true, unknown: false, paymentId: payment.id });
     } catch (err) {
       if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
         setPaymentStarted(true);
         setUnknown(true);
-        persist({ paymentStarted: true, unknown: true });
+        setPaymentId(null);
+        persist({ paymentStarted: true, unknown: true, attempt: values });
       } else {
+        removeSession(keyKey);
+        setPaymentStarted(false);
+        setUnknown(false);
+        setPaymentId(null);
+        lastAttempt.current = null;
+        persist({ paymentStarted: false, unknown: false });
         setError(
           err instanceof Error
             ? err.message
@@ -151,6 +230,7 @@ export function PayPage() {
   }
 
   const waiting = paymentStarted && order.status === 'pending' && !terminalError;
+  const paymentUnavailable = visibleProviders !== null && visibleProviders.length === 0;
 
   if (terminalError) {
     return (
@@ -177,8 +257,20 @@ export function PayPage() {
         <div role="alert" className="rounded-xl border-2 border-marigold bg-white p-4">
           <p className="font-bold text-ink">Payment result unknown</p>
           <p className="text-base">
-            We are still checking with the provider. Do not pay again until this is resolved.
+            We are still checking with the provider. Resend this request safely; do not start a new
+            payment.
           </p>
+          <Button
+            type="button"
+            variant="secondary"
+            loading={submitting}
+            onClick={() => {
+              const values = lastAttempt.current ?? getValues();
+              void pay(values);
+            }}
+          >
+            Resend payment request
+          </Button>
         </div>
       ) : null}
 
@@ -197,20 +289,21 @@ export function PayPage() {
         >
           <fieldset className="space-y-2">
             <legend className="text-sm font-bold text-ink">Payment method</legend>
-            <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-              <input type="radio" value="mpesa" {...register('provider')} />
-              <span className="font-bold">M-Pesa</span>
-            </label>
-            <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-              <input type="radio" value="card" {...register('provider')} />
-              <span className="font-bold">Card</span>
-            </label>
-            {fakeEnabled ? (
-              <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-                <input type="radio" value="fake" {...register('provider')} />
-                <span className="font-bold">Test payment (fake provider)</span>
-              </label>
-            ) : null}
+            {paymentUnavailable ? (
+              <p role="alert" className="text-base">
+                No payment methods are available.
+              </p>
+            ) : (
+              visibleProviders?.map((name) => (
+                <label
+                  key={name}
+                  className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3"
+                >
+                  <input type="radio" value={name} {...register('provider')} />
+                  <span className="font-bold">{PROVIDER_LABELS[name]}</span>
+                </label>
+              ))
+            )}
           </fieldset>
 
           {provider === 'mpesa' ? (
@@ -227,7 +320,12 @@ export function PayPage() {
             />
           ) : null}
 
-          <Button type="submit" fullWidth loading={submitting || paymentStarted}>
+          <Button
+            type="submit"
+            fullWidth
+            loading={submitting || paymentStarted}
+            disabled={paymentUnavailable}
+          >
             Pay {formatMoney(order.total_cents || 0, order.currency_code || 'KES')}
           </Button>
         </form>

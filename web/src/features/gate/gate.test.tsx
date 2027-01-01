@@ -97,4 +97,21 @@ describe('gate scan', () => {
     expect(await screen.findByText('Could not check')).toBeInTheDocument();
     expect(screen.queryByText('Admitted')).not.toBeInTheDocument();
   });
+
+  it('reuses the idempotency key when retrying the same code after could not check', async () => {
+    vi.mocked(client.checkInTicket)
+      .mockRejectedValueOnce(new client.ApiError(0, 'network_error', 'offline'))
+      .mockResolvedValueOnce({ status: 'admitted' });
+    renderGate();
+    await scanWithCode('ABCDEFGH2345');
+    expect(await screen.findByText('Could not check')).toBeInTheDocument();
+    const [, firstKey] = vi.mocked(client.checkInTicket).mock.calls[0];
+
+    fireEvent.click(screen.getByRole('button', { name: 'Scan next ticket' }));
+    await scanWithCode(' abcd efgh 2345 ');
+    await waitFor(() => expect(client.checkInTicket).toHaveBeenCalledTimes(2));
+    const [, secondKey] = vi.mocked(client.checkInTicket).mock.calls[1];
+    expect(secondKey).toBe(firstKey);
+    expect(await screen.findByText('Admitted')).toBeInTheDocument();
+  });
 });

@@ -1,7 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { ApiError, getEventMoney, getOrganiserStats, payDeposit } from '../../api/client';
+import {
+  ApiError,
+  getEventMoney,
+  getOrganiserStats,
+  listPaymentProviders,
+  payDeposit,
+} from '../../api/client';
+import type { PaymentProvider } from '../../api/types';
 import { getSessionOrgId } from '../../api/auth';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
@@ -30,13 +37,25 @@ export function MoneyPage() {
   });
   const missingMoney =
     money.error instanceof ApiError && money.error.status === 404;
+  const providersQuery = useQuery({
+    queryKey: ['payment-providers'],
+    queryFn: listPaymentProviders,
+    staleTime: 60_000,
+  });
+  const fakeEnabled = import.meta.env.VITE_ENABLE_FAKE_PAYMENT === 'true';
+  const visibleProviders =
+    providersQuery.data === undefined
+      ? null
+      : providersQuery.data.filter((name) => name !== 'fake' || fakeEnabled);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [provider, setProvider] = useState<'mpesa' | 'card' | 'fake'>(
-    import.meta.env.VITE_ENABLE_FAKE_PAYMENT === 'true' ? 'fake' : 'mpesa',
-  );
+  const [provider, setProvider] = useState<PaymentProvider>(fakeEnabled ? 'fake' : 'mpesa');
   const [phone, setPhone] = useState('');
+  const activeProvider =
+    visibleProviders && visibleProviders.length > 0 && !visibleProviders.includes(provider)
+      ? visibleProviders[0]
+      : provider;
 
   if (stats.isLoading || (money.isLoading && !missingMoney)) {
     return <Loading label="Loading money details…" />;
@@ -70,7 +89,7 @@ export function MoneyPage() {
       setError('Your session does not include an organisation. Sign in again.');
       return;
     }
-    if (provider === 'mpesa' && !isPhone(phone)) {
+    if (activeProvider === 'mpesa' && !isPhone(phone)) {
       setError('Enter a valid M-Pesa phone number.');
       return;
     }
@@ -85,8 +104,8 @@ export function MoneyPage() {
           expected_gross_cents: stats.data!.expected_gross_cents ?? 0,
           amount_cents: required,
           currency_code: 'KES',
-          provider,
-          phone: provider === 'mpesa' ? phone.trim() : undefined,
+          provider: activeProvider,
+          phone: activeProvider === 'mpesa' ? phone.trim() : undefined,
         },
         newIdempotencyKey(),
       );
@@ -102,7 +121,12 @@ export function MoneyPage() {
     }
   }
 
-  const fakeEnabled = import.meta.env.VITE_ENABLE_FAKE_PAYMENT === 'true';
+  const providerLabels: Record<PaymentProvider, string> = {
+    mpesa: 'M-Pesa',
+    card: 'Card',
+    fake: 'Test payment (fake provider)',
+  };
+  const paymentUnavailable = visibleProviders !== null && visibleProviders.length === 0;
 
   return (
     <div className="space-y-6">
@@ -139,40 +163,29 @@ export function MoneyPage() {
           >
             <fieldset className="space-y-2">
               <legend className="text-sm font-bold">Payment method</legend>
-              <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-                <input
-                  type="radio"
-                  name="deposit-provider"
-                  value="mpesa"
-                  checked={provider === 'mpesa'}
-                  onChange={() => setProvider('mpesa')}
-                />
-                <span className="font-bold">M-Pesa</span>
-              </label>
-              <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-                <input
-                  type="radio"
-                  name="deposit-provider"
-                  value="card"
-                  checked={provider === 'card'}
-                  onChange={() => setProvider('card')}
-                />
-                <span className="font-bold">Card</span>
-              </label>
-              {fakeEnabled ? (
-                <label className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3">
-                  <input
-                    type="radio"
-                    name="deposit-provider"
-                    value="fake"
-                    checked={provider === 'fake'}
-                    onChange={() => setProvider('fake')}
-                  />
-                  <span className="font-bold">Test payment (fake provider)</span>
-                </label>
-              ) : null}
+              {paymentUnavailable ? (
+                <p role="alert" className="text-base">
+                  No payment methods are available.
+                </p>
+              ) : (
+                visibleProviders?.map((name) => (
+                  <label
+                    key={name}
+                    className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3"
+                  >
+                    <input
+                      type="radio"
+                      name="deposit-provider"
+                      value={name}
+                      checked={activeProvider === name}
+                      onChange={() => setProvider(name)}
+                    />
+                    <span className="font-bold">{providerLabels[name]}</span>
+                  </label>
+                ))
+              )}
             </fieldset>
-            {provider === 'mpesa' ? (
+            {activeProvider === 'mpesa' ? (
               <TextField
                 label="M-Pesa phone number"
                 type="tel"
@@ -181,7 +194,7 @@ export function MoneyPage() {
                 onChange={(event) => setPhone(event.target.value)}
               />
             ) : null}
-            <Button type="submit" fullWidth loading={busy}>
+            <Button type="submit" fullWidth loading={busy} disabled={paymentUnavailable}>
               Pay deposit {formatMoney(required)}
             </Button>
           </form>

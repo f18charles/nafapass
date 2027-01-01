@@ -15,6 +15,7 @@ import type {
   Organisation,
   OrganiserStats,
   Payment,
+  PaymentProvider,
   Payout,
   PublicTicketType,
   Refund,
@@ -356,12 +357,22 @@ export const listGateEvents = () =>
   }).then((r) => r.items ?? []);
 
 // Billing
+export const listPaymentProviders = () =>
+  request<{ items: PaymentProvider[] }>('/api/v1/billing/payment-providers').then(
+    (r) => r.items ?? [],
+  );
+
+export const getPayment = (paymentId: string) =>
+  request<Payment>(`/api/v1/billing/payments/${paymentId}`, {
+    token: tokenOption('auto'),
+  });
+
 export const startPayment = (
   body: {
     order_id: string;
     amount_cents: number;
     currency_code: string;
-    provider: 'mpesa' | 'card' | 'fake';
+    provider: PaymentProvider;
     phone?: string;
   },
   idempotencyKey: string,
@@ -423,7 +434,7 @@ export const payDeposit = (
     expected_gross_cents: number;
     amount_cents: number;
     currency_code: string;
-    provider: 'mpesa' | 'card' | 'fake';
+    provider: PaymentProvider;
     phone?: string;
   },
   idempotencyKey: string,
