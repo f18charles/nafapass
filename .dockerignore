@@ -1,0 +1,17 @@
+.git/
+.gitignore
+.opencode/
+services/*/bin/
+**/__pycache__/
+**/*.pyc
+**/target/
+web/node_modules/
+web/dist/
+web/coverage/
+web/test-results/
+web/playwright-report/
+**/.env
+**/.env.*
+!**/.env.example
+**/.cert/
+**/*.tsbuildinfo
