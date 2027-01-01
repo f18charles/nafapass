@@ -84,3 +84,10 @@
 - [x] Verify gateway health, web reachability, and API routes through gateway and web proxy (`/health`, identity/billing health returned 200).
 - [x] Run `make down`; confirmed all stack containers removed. `make reset` verified by dry-run only to avoid deleting existing data.
 - [ ] Commit in focused commits, push, create PR, wait for checks, merge when relevant checks pass.
+
+### Task 6: Keep infra CI job infrastructure-only
+
+**Files:**
+- Modify: `.github/workflows/ci.yml`
+
+- [x] Change infra job to start `postgres redis rabbitmq gateway` explicitly now that plain compose starts full stack.
