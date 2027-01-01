@@ -347,6 +347,8 @@ struct EventPublishedData {
     starts_at: DateTime<Utc>,
     ends_at: DateTime<Utc>,
     is_free: bool,
+    #[serde(default = "default_per_id_limit")]
+    per_id_limit: i32,
     #[serde(default)]
     ticket_types: Vec<TicketTypeData>,
 }
@@ -357,8 +359,14 @@ struct EventUpdatedData {
     name: String,
     starts_at: DateTime<Utc>,
     ends_at: DateTime<Utc>,
+    #[serde(default = "default_per_id_limit")]
+    per_id_limit: i32,
     #[serde(default)]
     ticket_types: Vec<TicketTypeData>,
+}
+
+fn default_per_id_limit() -> i32 {
+    4
 }
 
 #[derive(Debug, Deserialize)]
@@ -450,11 +458,12 @@ async fn handle_event_published(
     }
     sqlx::query(
         "INSERT INTO booking_events \
-         (event_id, org_id, name, starts_at, ends_at, is_free, status, version, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, 'published', $7, now()) \
+         (event_id, org_id, name, starts_at, ends_at, is_free, per_id_limit, status, version, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'published', $8, now()) \
          ON CONFLICT (event_id) DO UPDATE SET \
          org_id = EXCLUDED.org_id, name = EXCLUDED.name, starts_at = EXCLUDED.starts_at, \
          ends_at = EXCLUDED.ends_at, is_free = EXCLUDED.is_free, \
+         per_id_limit = EXCLUDED.per_id_limit, \
          status = CASE WHEN booking_events.status IN ('cancelled', 'completed') \
                        THEN booking_events.status ELSE 'published' END, \
          version = EXCLUDED.version, updated_at = now()",
@@ -465,6 +474,7 @@ async fn handle_event_published(
     .bind(data.starts_at)
     .bind(data.ends_at)
     .bind(data.is_free)
+    .bind(data.per_id_limit)
     .bind(incoming_version)
     .execute(&mut *tx)
     .await
@@ -511,16 +521,18 @@ async fn handle_event_updated(
     }
     sqlx::query(
         "INSERT INTO booking_events \
-         (event_id, name, starts_at, ends_at, status, version, updated_at) \
-         VALUES ($1, $2, $3, $4, 'published', $5, now()) \
+         (event_id, name, starts_at, ends_at, per_id_limit, status, version, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, 'published', $6, now()) \
          ON CONFLICT (event_id) DO UPDATE SET \
          name = EXCLUDED.name, starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at, \
+         per_id_limit = EXCLUDED.per_id_limit, \
          version = EXCLUDED.version, updated_at = now()",
     )
     .bind(data.event_id)
     .bind(&data.name)
     .bind(data.starts_at)
     .bind(data.ends_at)
+    .bind(data.per_id_limit)
     .bind(incoming_version)
     .execute(&mut *tx)
     .await

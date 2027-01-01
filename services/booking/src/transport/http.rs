@@ -213,6 +213,11 @@ async fn checkout_handler(
 
     let request_hash = Sha256::digest(&body).to_vec();
     let request_uuid = Uuid::parse_str(&request_id.0).ok();
+    let buyer_user_id = if auth.kind == TokenKind::Session && !auth.anonymous {
+        Uuid::parse_str(&auth.subject).ok()
+    } else {
+        None
+    };
     let outcome = match checkout::checkout(
         &state,
         CheckoutInput {
@@ -223,6 +228,7 @@ async fn checkout_handler(
             request_id: request_uuid,
             caller_phone,
             caller_id,
+            buyer_user_id,
         },
     )
     .await

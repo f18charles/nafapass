@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { getEvent, listPublicTicketTypes } from '../../api/client';
 import type { PublicTicketType } from '../../api/types';
 import { Button } from '../../components/Button';
@@ -22,6 +22,8 @@ const EMPTY_TYPES: PublicTicketType[] = [];
 export function EventPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const flashMessage = (location.state as { message?: string } | null)?.message;
   const eventQuery = useQuery({
     queryKey: ['event', id],
     queryFn: () => getEvent(id),
@@ -107,6 +109,12 @@ export function EventPage() {
         <p className="text-base text-muted">{event.venue_name || 'Venue to be announced'}</p>
         {event.description ? <p className="text-base">{event.description}</p> : null}
       </div>
+
+      {flashMessage ? (
+        <p role="status" className="rounded-xl border-2 border-ink bg-marigold p-4 font-bold text-ink">
+          {flashMessage}
+        </p>
+      ) : null}
 
       {unavailableReason ? (
         <p role="status" className="rounded-xl border-2 border-ink bg-marigold p-4 font-bold text-ink">
