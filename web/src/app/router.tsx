@@ -23,6 +23,31 @@ const GateScanPage = lazy(() =>
     default: module.GateScanPage,
   })),
 );
+const OrganisePage = lazy(() =>
+  import('../features/organise/OrganisePage').then((module) => ({
+    default: module.OrganisePage,
+  })),
+);
+const NewEventPage = lazy(() =>
+  import('../features/organise/NewEventPage').then((module) => ({
+    default: module.NewEventPage,
+  })),
+);
+const EventManagePage = lazy(() =>
+  import('../features/organise/EventManagePage').then((module) => ({
+    default: module.EventManagePage,
+  })),
+);
+const StaffPage = lazy(() =>
+  import('../features/organise/StaffPage').then((module) => ({
+    default: module.StaffPage,
+  })),
+);
+const MoneyPage = lazy(() =>
+  import('../features/organise/MoneyPage').then((module) => ({
+    default: module.MoneyPage,
+  })),
+);
 
 function Public({ children }: { children: ReactNode }) {
   return <PublicLayout>{children}</PublicLayout>;
@@ -113,7 +138,7 @@ export function AppRouter() {
           path="/organise"
           element={
             <Role title="Organise">
-              <ComingSoon title="My events" />
+              <OrganisePage />
             </Role>
           }
         />
@@ -121,7 +146,7 @@ export function AppRouter() {
           path="/organise/events/new"
           element={
             <Role title="Organise">
-              <ComingSoon title="New event" />
+              <NewEventPage />
             </Role>
           }
         />
@@ -129,7 +154,7 @@ export function AppRouter() {
           path="/organise/events/:id"
           element={
             <Role title="Organise">
-              <ComingSoon title="Event management" />
+              <EventManagePage />
             </Role>
           }
         />
@@ -137,7 +162,7 @@ export function AppRouter() {
           path="/organise/events/:id/staff"
           element={
             <Role title="Organise">
-              <ComingSoon title="Gate staff" />
+              <StaffPage />
             </Role>
           }
         />
@@ -145,7 +170,7 @@ export function AppRouter() {
           path="/organise/events/:id/money"
           element={
             <Role title="Organise">
-              <ComingSoon title="Deposit and payout" />
+              <MoneyPage />
             </Role>
           }
         />

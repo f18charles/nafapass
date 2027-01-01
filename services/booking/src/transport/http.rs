@@ -41,6 +41,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/booking/orders", get(list_my_orders_handler))
         .route("/api/v1/booking/orders/{order_id}", get(get_order_handler))
         .route("/internal/rpc/capacity-check", post(capacity_rpc_handler))
+        .route("/internal/rpc/event-sales", post(event_sales_rpc_handler))
         .layer(middleware::from_fn(request_middleware))
         .with_state(state)
 }
@@ -428,6 +429,63 @@ async fn list_my_orders_handler(
         });
     }
     (StatusCode::OK, Json(json!({ "items": items }))).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct EventSalesRequest {
+    event_id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    request_id: String,
+}
+
+async fn event_sales_rpc_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<EventSalesRequest>,
+) -> Response {
+    let event_id = match Uuid::parse_str(&request.event_id) {
+        Ok(id) => id,
+        Err(_) => {
+            return AppError::with_code("booking.invalid_request")
+                .validation("invalid event_id")
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+    let row: Result<(i64, i64, i64), sqlx::Error> = sqlx::query_as(
+        "SELECT \
+         COALESCE((SELECT SUM(oi.quantity) FROM orders o JOIN order_items oi ON oi.order_id = o.id \
+           WHERE o.event_id = $1 AND o.status IN ('paid', 'refunded')), 0)::bigint, \
+         COALESCE((SELECT SUM(o.total_cents) FROM orders o \
+           WHERE o.event_id = $1 AND o.status IN ('paid', 'refunded')), 0)::bigint, \
+         COALESCE((SELECT SUM(o.total_cents) FROM orders o \
+           WHERE o.event_id = $1 AND o.status = 'refunded'), 0)::bigint",
+    )
+    .bind(event_id)
+    .fetch_one(&state.pool)
+    .await;
+    let (tickets_sold, gross_cents, refunds_cents) = match row {
+        Ok(values) => values,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to read event sales");
+            return crate::error::CodedError::internal("database error")
+                .into_envelope(&request_id.0)
+                .into_response();
+        }
+    };
+    let net = (gross_cents - refunds_cents).max(0);
+    let fees_cents = net / 10;
+    (
+        StatusCode::OK,
+        Json(json!({
+            "tickets_sold": tickets_sold,
+            "gross_cents": gross_cents,
+            "refunds_cents": refunds_cents,
+            "fees_cents": fees_cents,
+        })),
+    )
+        .into_response()
 }
 
 async fn release_hold_handler(

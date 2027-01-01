@@ -523,6 +523,76 @@ type assignStaffRequest struct {
 	UserID string `json:"user_id"`
 }
 
+func (s *server) listStaffHandler(w http.ResponseWriter, r *http.Request) {
+	auth, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	eventID := r.PathValue("event_id")
+	event, err := s.svc.GetEvent(r.Context(), eventID)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	if event.OrgID != auth.OrgID {
+		writeServiceError(w, r, app.ErrForbidden)
+		return
+	}
+	staff, err := s.svc.Repo.ListStaff(r.Context(), eventID)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	items := make([]map[string]string, 0, len(staff))
+	for _, userID := range staff {
+		items = append(items, map[string]string{"user_id": userID})
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *server) removeStaffHandler(w http.ResponseWriter, r *http.Request) {
+	auth, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	if err := s.svc.RemoveStaff(r.Context(), auth.OrgID, r.PathValue("event_id"),
+		r.PathValue("user_id"), RequestIDFrom(r)); err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listOrganiserEventsHandler(w http.ResponseWriter, r *http.Request) {
+	auth, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	events, err := s.svc.ListOrganiserEvents(r.Context(), auth.OrgID)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	items := make([]eventResponse, 0, len(events))
+	for _, event := range events {
+		items = append(items, toEventResponse(event))
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *server) organiserStatsHandler(w http.ResponseWriter, r *http.Request) {
+	auth, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	stats, err := s.svc.OrganiserStats(r.Context(), auth.OrgID, r.PathValue("event_id"), RequestIDFrom(r))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, stats)
+}
+
 func (s *server) assignStaffHandler(w http.ResponseWriter, r *http.Request) {
 	auth, ok := s.requireAuth(w, r)
 	if !ok {

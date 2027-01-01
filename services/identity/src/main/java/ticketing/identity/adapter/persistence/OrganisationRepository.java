@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ticketing.identity.domain.Organisation;
+import ticketing.identity.domain.OrganisationStatus;
 
 public interface OrganisationRepository extends JpaRepository<Organisation, UUID> {
     @Query("""
@@ -15,4 +16,6 @@ public interface OrganisationRepository extends JpaRepository<Organisation, UUID
         order by o.createdAt asc
         """)
     List<Organisation> findActiveForUser(@Param("userId") UUID userId);
+
+    List<Organisation> findByStatusOrderByCreatedAtAsc(OrganisationStatus status);
 }

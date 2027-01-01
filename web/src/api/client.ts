@@ -140,7 +140,7 @@ export const listEvents = (q?: string) =>
   }).then((r) => r.items ?? []);
 
 export const getEvent = (eventId: string) =>
-  request<Event>(`/api/v1/events/events/${eventId}`, { token: tokenOption('none') });
+  request<Event>(`/api/v1/events/events/${eventId}`, { token: tokenOption('auto') });
 
 export const listPublicTicketTypes = (eventId: string) =>
   request<{ items: PublicTicketType[] }>(`/api/v1/events/events/${eventId}/ticket-types`, {

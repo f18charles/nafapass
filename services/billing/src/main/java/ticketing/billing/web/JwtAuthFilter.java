@@ -35,7 +35,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 "00000000-0000-4000-8000-000000000001",
                 "session",
                 UUID.fromString("00000000-0000-4000-8000-000000000001"),
-                true
+                true,
+                UUID.fromString("00000000-0000-4000-8000-000000000002")
             );
             SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(

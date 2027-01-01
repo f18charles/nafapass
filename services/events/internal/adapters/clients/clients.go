@@ -126,3 +126,33 @@ func (c *Booking) CheckCapacity(ctx context.Context, request app.CapacityRequest
 	}
 	return response, nil
 }
+
+func (c *Booking) EventSales(ctx context.Context, eventID, requestID string) (app.EventSalesResponse, error) {
+	var response app.EventSalesResponse
+	if err := c.postJSON(ctx, "/internal/rpc/event-sales", map[string]string{
+		"event_id":   eventID,
+		"request_id": requestID,
+	}, &response); err != nil {
+		return app.EventSalesResponse{}, err
+	}
+	return response, nil
+}
+
+type Ticketing struct {
+	httpClient
+}
+
+func NewTicketing(baseURL string) *Ticketing {
+	return &Ticketing{httpClient: newHTTPClient(baseURL)}
+}
+
+func (c *Ticketing) EventCheckins(ctx context.Context, eventID, requestID string) (app.EventCheckinsResponse, error) {
+	var response app.EventCheckinsResponse
+	if err := c.postJSON(ctx, "/internal/rpc/event-checkins", map[string]string{
+		"event_id":   eventID,
+		"request_id": requestID,
+	}, &response); err != nil {
+		return app.EventCheckinsResponse{}, err
+	}
+	return response, nil
+}

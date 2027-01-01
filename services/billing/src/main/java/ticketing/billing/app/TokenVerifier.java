@@ -79,7 +79,9 @@ public class TokenVerifier {
             }
             boolean admin = Boolean.TRUE.equals(claims.getClaim("admin"));
             UUID userId = "session".equals(kind) ? UUID.fromString(subject) : null;
-            return Optional.of(new AuthPrincipal(subject, kind, userId, admin));
+            String orgClaim = claims.getStringClaim("org_id");
+            UUID orgId = orgClaim == null || orgClaim.isBlank() ? null : UUID.fromString(orgClaim);
+            return Optional.of(new AuthPrincipal(subject, kind, userId, admin, orgId));
         } catch (Exception e) {
             return Optional.empty();
         }
