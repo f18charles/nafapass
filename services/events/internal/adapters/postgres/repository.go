@@ -34,7 +34,7 @@ func NewRepository(pool *pgxpool.Pool) *Repository {
 func (r *Repository) Pool() *pgxpool.Pool { return r.pool }
 
 const eventColumns = `id::text, org_id::text, name, description, venue_name, timezone,
-	starts_at, ends_at, status, version, created_at, updated_at`
+	starts_at, ends_at, status, per_id_limit, version, created_at, updated_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -44,7 +44,7 @@ func scanEvent(row rowScanner) (domain.Event, error) {
 	var e domain.Event
 	var status string
 	err := row.Scan(&e.ID, &e.OrgID, &e.Name, &e.Description, &e.VenueName, &e.Timezone,
-		&e.StartsAt, &e.EndsAt, &status, &e.Version, &e.CreatedAt, &e.UpdatedAt)
+		&e.StartsAt, &e.EndsAt, &status, &e.PerIDLimit, &e.Version, &e.CreatedAt, &e.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.Event{}, ErrNotFound
@@ -52,16 +52,22 @@ func scanEvent(row rowScanner) (domain.Event, error) {
 		return domain.Event{}, err
 	}
 	e.Status = domain.EventStatus(status)
+	if e.PerIDLimit <= 0 {
+		e.PerIDLimit = 4
+	}
 	return e, nil
 }
 
 func (r *Repository) CreateEvent(ctx context.Context, e domain.Event) error {
+	if e.PerIDLimit <= 0 {
+		e.PerIDLimit = 4
+	}
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO events (id, org_id, name, description, venue_name, timezone,
-			starts_at, ends_at, status, version, created_at, updated_at)
-		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, now(), now())`,
+			starts_at, ends_at, status, per_id_limit, version, created_at, updated_at)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())`,
 		e.ID, e.OrgID, e.Name, e.Description, e.VenueName, e.Timezone,
-		e.StartsAt, e.EndsAt, string(e.Status), e.Version)
+		e.StartsAt, e.EndsAt, string(e.Status), e.PerIDLimit, e.Version)
 	if err != nil {
 		return fmt.Errorf("insert event: %w", err)
 	}
@@ -98,6 +104,7 @@ type EventPatch struct {
 	Timezone    *string
 	StartsAt    *time.Time
 	EndsAt      *time.Time
+	PerIDLimit  *int
 }
 
 func (r *Repository) UpdateEvent(ctx context.Context, id, orgID string, expectedVersion int64,
@@ -115,12 +122,13 @@ func (r *Repository) UpdateEvent(ctx context.Context, id, orgID string, expected
 			timezone = COALESCE($7, timezone),
 			starts_at = COALESCE($8, starts_at),
 			ends_at = COALESCE($9, ends_at),
+			per_id_limit = COALESCE($10, per_id_limit),
 			version = version + 1,
 			updated_at = now()
 		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
 		RETURNING `+eventColumns,
 		id, orgID, expectedVersion, patch.Name, patch.Description, patch.VenueName,
-		patch.Timezone, patch.StartsAt, patch.EndsAt)
+		patch.Timezone, patch.StartsAt, patch.EndsAt, patch.PerIDLimit)
 	event, err := scanEvent(row)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {

@@ -98,6 +98,7 @@ func BuildPublished(event domain.Event, ticketTypes []domain.TicketType, staff [
 		"starts_at":      event.StartsAt.UTC().Format(time.RFC3339),
 		"ends_at":        event.EndsAt.UTC().Format(time.RFC3339),
 		"is_free":        domain.IsFree(ticketTypes),
+		"per_id_limit":   event.PerIDLimit,
 		"ticket_types":   ticketTypePayloads(ticketTypes),
 		"staff_user_ids": staffPayload(staff),
 	}
@@ -111,6 +112,7 @@ func BuildUpdated(event domain.Event, ticketTypes []domain.TicketType, staff []s
 		"venue_name":     event.VenueName,
 		"starts_at":      event.StartsAt.UTC().Format(time.RFC3339),
 		"ends_at":        event.EndsAt.UTC().Format(time.RFC3339),
+		"per_id_limit":   event.PerIDLimit,
 		"ticket_types":   ticketTypePayloads(ticketTypes),
 		"staff_user_ids": staffPayload(staff),
 	}
