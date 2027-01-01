@@ -61,6 +61,7 @@ pub struct TestContext {
     pub state: AppState,
     pub exchange: String,
     pub queue: String,
+    pub dlq_queue: String,
     _guard: OwnedMutexGuard<()>,
 }
 
@@ -101,9 +102,21 @@ impl TestContext {
 
         let exchange = format!("booking.test.exchange.{}", Uuid::new_v4().simple());
         let queue = format!("booking.test.queue.{}", Uuid::new_v4().simple());
-        let rabbit = broker::connect(RABBIT_URL, &exchange, &queue)
-            .await
-            .expect("connect rabbitmq");
+        let dlq_exchange = format!("booking.test.dlq.exchange.{}", Uuid::new_v4().simple());
+        let dlq_queue = format!("booking.test.dlq.queue.{}", Uuid::new_v4().simple());
+        let dlq_routing_key = format!("booking.test.dlq.{}", Uuid::new_v4().simple());
+        let rabbit = broker::connect(
+            RABBIT_URL,
+            &broker::Topology {
+                exchange: exchange.clone(),
+                queue: queue.clone(),
+                dlq_exchange: dlq_exchange.clone(),
+                dlq_queue: dlq_queue.clone(),
+                dlq_routing_key: dlq_routing_key.clone(),
+            },
+        )
+        .await
+        .expect("connect rabbitmq");
 
         let config = Config {
             http_addr: "127.0.0.1:0".parse().unwrap(),
@@ -113,6 +126,10 @@ impl TestContext {
             rabbitmq_exchange: exchange.clone(),
             rabbitmq_queue: queue.clone(),
             rabbitmq_consumer_tag: format!("test-{}", Uuid::new_v4().simple()),
+            rabbitmq_dlq_exchange: dlq_exchange,
+            rabbitmq_dlq_queue: dlq_queue.clone(),
+            rabbitmq_dlq_routing_key: dlq_routing_key,
+            rabbitmq_max_attempts: 5,
             hold_ttl_seconds: options.hold_ttl_seconds,
             max_tickets_per_hold: options.max_tickets_per_hold,
             idempotency_ttl_hours: 24,
@@ -133,6 +150,7 @@ impl TestContext {
             state,
             exchange,
             queue,
+            dlq_queue,
             _guard: guard,
         }
     }

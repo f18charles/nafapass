@@ -26,6 +26,10 @@ The service listens on `BOOKING_HTTP_ADDR` (default `0.0.0.0:8080`) and exposes:
 are stored as AES-256-GCM ciphertext plus a keyed HMAC-SHA256 hash used for per-person
 hold limits; plaintext IDs are not stored in PostgreSQL or Redis.
 
+Consumer failures retry up to `RABBITMQ_MAX_ATTEMPTS` (default 5) and then move to the
+dead-letter queue at `RABBITMQ_DLQ_QUEUE` (default `.booking.dlq`). Malformed messages are
+dead-lettered immediately.
+
 ## Build, test, lint
 
 ```bash

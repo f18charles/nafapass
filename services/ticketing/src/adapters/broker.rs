@@ -4,7 +4,7 @@ use lapin::options::{
     BasicAckOptions, BasicConsumeOptions, BasicNackOptions, BasicPublishOptions,
     ExchangeDeclareOptions, QueueBindOptions, QueueDeclareOptions,
 };
-use lapin::types::FieldTable;
+use lapin::types::{AMQPValue, FieldTable};
 use lapin::{BasicProperties, Channel, Connection, ConnectionProperties, ExchangeKind};
 use metrics::gauge;
 use serde::Deserialize;
@@ -28,7 +28,16 @@ pub const CONSUMED_ROUTING_KEYS: &[&str] = &[
     "refund.completed",
 ];
 
-pub async fn connect(url: &str, exchange: &str, queue: &str) -> Result<Arc<Connection>> {
+#[derive(Debug, Clone)]
+pub struct Topology {
+    pub exchange: String,
+    pub queue: String,
+    pub dlq_exchange: String,
+    pub dlq_queue: String,
+    pub dlq_routing_key: String,
+}
+
+pub async fn connect(url: &str, topology: &Topology) -> Result<Arc<Connection>> {
     let conn = Connection::connect(url, ConnectionProperties::default())
         .await
         .context("connect to RabbitMQ")?;
@@ -36,14 +45,14 @@ pub async fn connect(url: &str, exchange: &str, queue: &str) -> Result<Arc<Conne
         .create_channel()
         .await
         .context("open RabbitMQ channel")?;
-    declare_topology(&channel, exchange, queue).await?;
+    declare_topology(&channel, topology).await?;
     Ok(Arc::new(conn))
 }
 
-pub async fn declare_topology(channel: &Channel, exchange: &str, queue: &str) -> Result<()> {
+pub async fn declare_topology(channel: &Channel, topology: &Topology) -> Result<()> {
     channel
         .exchange_declare(
-            exchange,
+            &topology.exchange,
             ExchangeKind::Topic,
             ExchangeDeclareOptions {
                 durable: true,
@@ -55,7 +64,7 @@ pub async fn declare_topology(channel: &Channel, exchange: &str, queue: &str) ->
         .context("declare exchange")?;
     channel
         .queue_declare(
-            queue,
+            &topology.queue,
             QueueDeclareOptions {
                 durable: true,
                 ..Default::default()
@@ -67,8 +76,8 @@ pub async fn declare_topology(channel: &Channel, exchange: &str, queue: &str) ->
     for key in CONSUMED_ROUTING_KEYS {
         channel
             .queue_bind(
-                queue,
-                exchange,
+                &topology.queue,
+                &topology.exchange,
                 key,
                 QueueBindOptions::default(),
                 FieldTable::default(),
@@ -76,6 +85,39 @@ pub async fn declare_topology(channel: &Channel, exchange: &str, queue: &str) ->
             .await
             .with_context(|| format!("bind queue to {key}"))?;
     }
+    channel
+        .exchange_declare(
+            &topology.dlq_exchange,
+            ExchangeKind::Topic,
+            ExchangeDeclareOptions {
+                durable: true,
+                ..Default::default()
+            },
+            FieldTable::default(),
+        )
+        .await
+        .context("declare DLQ exchange")?;
+    channel
+        .queue_declare(
+            &topology.dlq_queue,
+            QueueDeclareOptions {
+                durable: true,
+                ..Default::default()
+            },
+            FieldTable::default(),
+        )
+        .await
+        .context("declare DLQ queue")?;
+    channel
+        .queue_bind(
+            &topology.dlq_queue,
+            &topology.dlq_exchange,
+            &topology.dlq_routing_key,
+            QueueBindOptions::default(),
+            FieldTable::default(),
+        )
+        .await
+        .context("bind DLQ queue")?;
     Ok(())
 }
 
@@ -222,34 +264,163 @@ async fn consume_loop(state: &AppState) -> Result<()> {
         let parsed: Result<EventEnvelope, _> = serde_json::from_slice(&delivery.data);
         match parsed {
             Ok(envelope) => match handle_envelope(state, &envelope).await {
-                Ok(_) => {
-                    if let Err(error) = delivery.ack(BasicAckOptions::default()).await {
-                        tracing::warn!(error = %error, "failed to ack message");
-                    }
-                }
+                Ok(_) => ack_delivery(&delivery).await,
                 Err(error) => {
-                    tracing::warn!(error = ?error, "message handling failed; requeueing");
-                    let _ = delivery
-                        .nack(BasicNackOptions {
-                            requeue: true,
-                            ..Default::default()
-                        })
-                        .await;
+                    let attempts = retry_count(&delivery) + 1;
+                    let outcome = if attempts >= state.config.rabbitmq_max_attempts {
+                        tracing::warn!(
+                            attempts,
+                            error = ?error,
+                            "message retry limit reached; dead-lettering"
+                        );
+                        dead_letter(state, &channel, &delivery, attempts, &format!("{error:?}"))
+                            .await
+                    } else {
+                        tracing::warn!(
+                            attempts,
+                            error = ?error,
+                            "message handling failed; scheduling retry"
+                        );
+                        publish_retry(state, &channel, &delivery, attempts).await
+                    };
+                    match outcome {
+                        Ok(()) => ack_delivery(&delivery).await,
+                        Err(publish_error) => {
+                            tracing::warn!(
+                                error = %publish_error,
+                                "failed to route failed message; requeueing"
+                            );
+                            nack_requeue(&delivery).await;
+                        }
+                    }
                     tokio::time::sleep(Duration::from_millis(500)).await;
                 }
             },
             Err(error) => {
-                tracing::warn!(error = %error, "discarding malformed message");
-                let _ = delivery
-                    .nack(BasicNackOptions {
-                        requeue: false,
-                        ..Default::default()
-                    })
-                    .await;
+                tracing::warn!(error = %error, "malformed message; dead-lettering");
+                match dead_letter(state, &channel, &delivery, 1, "malformed_envelope").await {
+                    Ok(()) => ack_delivery(&delivery).await,
+                    Err(publish_error) => {
+                        tracing::warn!(
+                            error = %publish_error,
+                            "failed to dead-letter malformed message; requeueing"
+                        );
+                        nack_requeue(&delivery).await;
+                    }
+                }
             }
         }
     }
     Ok(())
+}
+
+async fn ack_delivery(delivery: &lapin::message::Delivery) {
+    if let Err(error) = delivery.ack(BasicAckOptions::default()).await {
+        tracing::warn!(error = %error, "failed to ack message");
+    }
+}
+
+async fn nack_requeue(delivery: &lapin::message::Delivery) {
+    let _ = delivery
+        .nack(BasicNackOptions {
+            requeue: true,
+            ..Default::default()
+        })
+        .await;
+}
+
+fn retry_count(delivery: &lapin::message::Delivery) -> u32 {
+    delivery
+        .properties
+        .headers()
+        .as_ref()
+        .map(|headers| header_u32(headers, "x-retry-count"))
+        .unwrap_or(0)
+}
+
+fn header_u32(headers: &FieldTable, key: &str) -> u32 {
+    match headers.inner().get(key) {
+        Some(AMQPValue::ShortShortUInt(value)) => u32::from(*value),
+        Some(AMQPValue::ShortUInt(value)) => u32::from(*value),
+        Some(AMQPValue::LongUInt(value)) => *value,
+        Some(AMQPValue::ShortShortInt(value)) => u32::from(*value as u8),
+        Some(AMQPValue::ShortInt(value)) => u32::from(*value as u16),
+        Some(AMQPValue::LongInt(value)) => *value as u32,
+        Some(AMQPValue::LongLongInt(value)) => *value as u32,
+        _ => 0,
+    }
+}
+
+fn headers_with(base: Option<&FieldTable>, additions: &[(&str, AMQPValue)]) -> FieldTable {
+    let mut headers = base.cloned().unwrap_or_default();
+    for (key, value) in additions {
+        headers.insert((*key).into(), value.clone());
+    }
+    headers
+}
+
+async fn publish_copy(
+    channel: &Channel,
+    exchange: &str,
+    routing_key: &str,
+    delivery: &lapin::message::Delivery,
+    headers: FieldTable,
+) -> Result<()> {
+    let properties = BasicProperties::default()
+        .with_content_type("application/json".into())
+        .with_delivery_mode(2)
+        .with_headers(headers);
+    let confirmation = channel
+        .basic_publish(
+            exchange,
+            routing_key,
+            BasicPublishOptions::default(),
+            &delivery.data,
+            properties,
+        )
+        .await
+        .context("publish failed message")?;
+    confirmation
+        .await
+        .context("confirm failed message publish")?;
+    Ok(())
+}
+
+async fn publish_retry(
+    state: &AppState,
+    channel: &Channel,
+    delivery: &lapin::message::Delivery,
+    attempts: u32,
+) -> Result<()> {
+    let headers = headers_with(
+        delivery.properties.headers().as_ref(),
+        &[("x-retry-count", AMQPValue::LongUInt(attempts))],
+    );
+    publish_copy(channel, "", &state.config.rabbitmq_queue, delivery, headers).await
+}
+
+async fn dead_letter(
+    state: &AppState,
+    channel: &Channel,
+    delivery: &lapin::message::Delivery,
+    attempts: u32,
+    error: &str,
+) -> Result<()> {
+    let headers = headers_with(
+        delivery.properties.headers().as_ref(),
+        &[
+            ("x-attempts", AMQPValue::LongUInt(attempts)),
+            ("x-error", AMQPValue::LongString(error.to_string().into())),
+        ],
+    );
+    publish_copy(
+        channel,
+        &state.config.rabbitmq_dlq_exchange,
+        &state.config.rabbitmq_dlq_routing_key,
+        delivery,
+        headers,
+    )
+    .await
 }
 
 pub async fn handle_envelope(state: &AppState, envelope: &EventEnvelope) -> Result<(), CodedError> {
