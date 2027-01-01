@@ -36,6 +36,13 @@ paths:
     get:
       summary: Public listing of published events.
       operationId: listEvents
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search over event name and venue.
+          schema:
+            type: string
       responses:
         '200':
           description: Published events.
@@ -108,6 +115,9 @@ paths:
                 ends_at:
                   type: string
                   format: date-time
+                per_id_limit:
+                  type: integer
+                  minimum: 1
       responses:
         '200':
           description: Updated; version incremented.
@@ -170,6 +180,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /events/{event_id}/ticket-types:
+    get:
+      summary: Public ticket types, prices, and availability for a published event.
+      operationId: listPublicTicketTypes
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ticket types currently defined for the event.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicTicketType'
+        '404':
+          description: Event not found or not published.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       summary: Add a ticket type. Negative price or capacity rejected.
       operationId: addTicketType
@@ -269,6 +307,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
   /events/{event_id}/staff:
+    get:
+      summary: List staff assigned to an organiser's event.
+      operationId: listEventStaff
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Assigned staff.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/StaffMember'
+        '403':
+          description: Caller does not manage this event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
       summary: Assign staff (verified users only).
       operationId: assignStaff
@@ -300,7 +375,106 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /events/{event_id}/staff/{user_id}:
+    delete:
+      summary: Remove staff from an event.
+      operationId: removeEventStaff
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '204':
+          description: Removed, or already absent.
+        '403':
+          description: Caller does not manage this event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organiser/events:
+    get:
+      summary: List events owned by the caller's organisation.
+      operationId: listOrganiserEvents
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Organiser events in every lifecycle state.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Event'
+        '401':
+          description: Missing or invalid session token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /organiser/events/{event_id}/stats:
+    get:
+      summary: Sales and check-in figures for an organiser's event.
+      operationId: getOrganiserEventStats
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: event_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Sales and check-in figures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganiserStats'
+        '403':
+          description: Caller does not manage this event.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Event not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     RequestId:
       name: X-Request-Id
@@ -332,6 +506,10 @@ components:
           type: string
           format: date-time
           description: ISO-8601 UTC; may span midnight or several days.
+        per_id_limit:
+          type: integer
+          minimum: 1
+          description: Maximum tickets per identity document across paid and pending orders. Defaults to 4.
     Event:
       type: object
       properties:
@@ -357,6 +535,82 @@ components:
         ends_at:
           type: string
           format: date-time
+        per_id_limit:
+          type: integer
+          minimum: 1
+        starting_price_cents:
+          type: integer
+          minimum: 0
+          description: Lowest ticket price for the event, when ticket types exist.
+        currency_code:
+          type: string
+        sold_out:
+          type: boolean
+          description: True when every on-sale ticket type has no remaining stock.
+    PublicTicketType:
+      type: object
+      required: [id, name, price_cents, currency_code, capacity, remaining, on_sale, on_sale_from, on_sale_to]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price_cents:
+          type: integer
+          minimum: 0
+        currency_code:
+          type: string
+        capacity:
+          type: integer
+          minimum: 0
+        remaining:
+          type: integer
+          minimum: 0
+          description: Seats available now (capacity less sold and live holds).
+        on_sale:
+          type: boolean
+        on_sale_from:
+          type: string
+          format: date-time
+        on_sale_to:
+          type: string
+          format: date-time
+    StaffMember:
+      type: object
+      required: [user_id]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+    OrganiserStats:
+      type: object
+      required: [event_id, capacity, tickets_sold, gross_cents, refunds_cents, fees_cents, admitted_count, denied_count]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        capacity:
+          type: integer
+          minimum: 0
+        tickets_sold:
+          type: integer
+          minimum: 0
+        gross_cents:
+          type: integer
+          minimum: 0
+        refunds_cents:
+          type: integer
+          minimum: 0
+        fees_cents:
+          type: integer
+          minimum: 0
+        admitted_count:
+          type: integer
+          minimum: 0
+        denied_count:
+          type: integer
+          minimum: 0
     TicketType:
       type: object
       required: [name, price_cents, currency_code, capacity, on_sale_from, on_sale_to]

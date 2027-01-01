@@ -12,6 +12,8 @@ paths:
     post:
       summary: Verify token, check limits, and reserve seats. One active hold per phone and ID per event.
       operationId: placeHold
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
       requestBody:
@@ -28,7 +30,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/HoldResponse'
         '409':
-          description: Sold out, or hold limit reached.
+          description: Sold out, hold limit reached, or event per-ID limit reached (booking.id_limit_reached).
           content:
             application/json:
               schema:
@@ -63,6 +65,8 @@ paths:
     post:
       summary: Turn a live hold into an order. Requires Idempotency-Key; same key creates one order.
       operationId: checkout
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -95,7 +99,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/Order'
         '409':
-          description: Hold expired while checkout was running; one atomic check decided.
+          description: Hold expired, event unavailable, or event per-ID limit reached (booking.id_limit_reached).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /orders:
+    get:
+      summary: Orders placed by the signed-in account, including active and past orders.
+      operationId: listMyOrders
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Caller's orders, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+        '401':
+          description: Missing or invalid session token.
           content:
             application/json:
               schema:
@@ -104,6 +134,8 @@ paths:
     get:
       summary: Order status.
       operationId: getOrderStatus
+      security:
+        - bearerAuth: []
       parameters:
         - name: order_id
           in: path
@@ -126,6 +158,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
     RequestId:
       name: X-Request-Id
@@ -190,6 +227,17 @@ components:
         id:
           type: string
           format: uuid
+        event_id:
+          type: string
+          format: uuid
+        event_name:
+          type: string
+        starts_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
         status:
           type: string
           enum: [pending, paid, rejected, expired, refunded]

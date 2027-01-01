@@ -32,6 +32,7 @@
         "starts_at": { "type": "string", "format": "date-time" },
         "ends_at": { "type": "string", "format": "date-time" },
         "is_free": { "type": "boolean" },
+        "per_id_limit": { "type": "integer", "minimum": 1 },
         "ticket_types": {
           "type": "array",
           "items": {
