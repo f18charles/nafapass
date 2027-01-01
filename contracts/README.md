@@ -113,9 +113,12 @@ definitions.
 ### Billing provider availability and status rules
 
 - `GET /api/v1/billing/payment-providers` lists only configured providers.
-- `GET /api/v1/billing/payments/{payment_id}` returns the current payment status. A
-  `failed` status means the provider confirmed failure; the invoice remains open so a
-  new payment attempt can be made while the order is valid.
+- `GET /api/v1/billing/payments/{payment_id}` returns the current payment status. Only the
+  payment owner (`owner_kind` plus `owner_subject`) or a platform admin receives `200`;
+  another authenticated caller receives `403`, unknown payments return `404`, and
+  unauthenticated callers receive `401`. A `failed` status means the provider confirmed
+  failure; the invoice remains open so a new payment attempt can be made while the order
+  is valid.
 - A provider initiation timeout keeps the payment `pending` (result unknown). Repeating
   the request with the same idempotency key returns the original payment. After a
   confirmed failure, a retry uses a new idempotency key.
@@ -143,7 +146,10 @@ definitions.
 - Internal RPC JSON adapters are root paths only (`/internal/rpc/...`) for direct
   service-to-service calls. Public prefixed aliases like `/api/v1/*/internal/rpc/...`
   are removed and the gateway returns 404 for them.
-- Billing `POST /payments` requires a bearer token (session or guest).
+- Billing `POST /payments` requires a bearer token (session or guest). It records payer
+  ownership on the payment: `kind=session` with the user ID as subject, or `kind=guest`
+  with the canonical phone as subject. Deposit payment creation records the session
+  user ID and `kind=session`.
 - Billing `POST /deposits` and `GET /deposits` require a session bearer token.
 - Billing `POST /refunds` and `/refunds/admin` require an admin session bearer token.
 - Billing `GET /invoices/{invoice_id}` requires either a signed link token or an admin
