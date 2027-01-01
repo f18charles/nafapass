@@ -267,6 +267,11 @@ async fn consume_loop(state: &AppState) -> Result<()> {
                 Ok(_) => ack_delivery(&delivery).await,
                 Err(error) => {
                     let attempts = retry_count(&delivery) + 1;
+                    let retry_wait = if attempts >= state.config.rabbitmq_max_attempts {
+                        None
+                    } else {
+                        Some(retry_delay(attempts))
+                    };
                     let outcome = if attempts >= state.config.rabbitmq_max_attempts {
                         tracing::warn!(
                             attempts,
@@ -293,7 +298,9 @@ async fn consume_loop(state: &AppState) -> Result<()> {
                             nack_requeue(&delivery).await;
                         }
                     }
-                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    if let Some(delay) = retry_wait {
+                        tokio::time::sleep(delay).await;
+                    }
                 }
             },
             Err(error) => {
@@ -366,10 +373,7 @@ async fn publish_copy(
     delivery: &lapin::message::Delivery,
     headers: FieldTable,
 ) -> Result<()> {
-    let properties = BasicProperties::default()
-        .with_content_type("application/json".into())
-        .with_delivery_mode(2)
-        .with_headers(headers);
+    let properties = delivery.properties.clone().with_headers(headers);
     let confirmation = channel
         .basic_publish(
             exchange,
@@ -421,6 +425,26 @@ async fn dead_letter(
         headers,
     )
     .await
+}
+
+fn retry_delay(attempts: u32) -> Duration {
+    let exponent = attempts.saturating_sub(1).min(4);
+    Duration::from_millis((500u64 << exponent).min(5_000))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_delay;
+    use std::time::Duration;
+
+    #[test]
+    fn retry_delay_backs_off_and_caps() {
+        assert_eq!(retry_delay(1), Duration::from_millis(500));
+        assert_eq!(retry_delay(2), Duration::from_millis(1000));
+        assert_eq!(retry_delay(3), Duration::from_millis(2000));
+        assert_eq!(retry_delay(4), Duration::from_millis(4000));
+        assert_eq!(retry_delay(10), Duration::from_millis(5000));
+    }
 }
 
 pub async fn handle_envelope(state: &AppState, envelope: &EventEnvelope) -> Result<(), CodedError> {

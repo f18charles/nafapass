@@ -24,6 +24,7 @@ import ticketing.billing.adapter.provider.PaymentProviderRegistry;
 import ticketing.billing.adapter.provider.ProviderException;
 import ticketing.billing.app.DepositResponse;
 import ticketing.billing.app.DepositService;
+import ticketing.billing.app.DepositTransaction;
 import ticketing.billing.app.HandleCallback;
 import ticketing.billing.app.IdempotencyGuard;
 import ticketing.billing.app.PayDepositRequest;
@@ -56,8 +57,12 @@ class DepositServiceTimeoutTests {
 
         BillingProperties properties = new BillingProperties();
         properties.setCallbackUrl("http://callback");
+        ObjectMapper objectMapper = new ObjectMapper();
+        DepositTransaction transactions = new DepositTransaction(
+            deposits, payments, registry, idempotency, properties, objectMapper
+        );
         DepositService service = new DepositService(
-            deposits, payments, registry, idempotency, handleCallback, properties, metrics, new ObjectMapper()
+            transactions, deposits, properties, metrics, handleCallback
         );
         PayDepositRequest request = new PayDepositRequest(
             eventId, orgId, 1_000_000, 200_000, "KES", "fake", null

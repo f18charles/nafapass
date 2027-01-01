@@ -19,9 +19,9 @@ The service listens on `TICKETING_HTTP_ADDR` (default `0.0.0.0:8080`) and expose
 - `GET /health/ready` (checks PostgreSQL and RabbitMQ)
 - `GET /metrics`
 
-Consumer failures retry up to `RABBITMQ_MAX_ATTEMPTS` (default 5) and then move to the
-dead-letter queue at `RABBITMQ_DLQ_QUEUE` (default `.ticketing.dlq`). Malformed messages
-are dead-lettered immediately.
+Consumer failures retry with exponential backoff up to `RABBITMQ_MAX_ATTEMPTS` (default 5)
+and then move to the dead-letter queue at `RABBITMQ_DLQ_QUEUE` (default `.ticketing.dlq`).
+Malformed messages are dead-lettered immediately.
 
 ## Build, test, lint
 

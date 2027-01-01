@@ -43,7 +43,7 @@ class DepositArithmeticTests {
     @Test
     void requiredDepositUsesFivePercentCeilingWithMinimum() {
         BillingProperties properties = new BillingProperties();
-        DepositService service = new DepositService(null, null, null, null, null, properties, null, null);
+        DepositService service = new DepositService(null, null, properties, null, null);
         assertThat(service.requiredDeposit(1_000_000)).isEqualTo(200_000);
         assertThat(service.requiredDeposit(10_000_001)).isEqualTo(500_001);
         assertThat(service.requiredDeposit(10_000_000)).isEqualTo(500_000);

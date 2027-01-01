@@ -57,7 +57,21 @@ public class BillingEventsConsumer {
                 return;
             }
             log.warn("billing event handling failed; scheduling retry attempt={}", attempts);
+            sleep(retryDelayMillis(attempts));
             retry(message, attempts);
+        }
+    }
+
+    public static long retryDelayMillis(int attempts) {
+        int exponent = Math.max(0, Math.min(attempts - 1, 4));
+        return Math.min(5_000L, 500L << exponent);
+    }
+
+    private void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

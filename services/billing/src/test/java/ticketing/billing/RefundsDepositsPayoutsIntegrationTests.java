@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -301,6 +303,46 @@ class RefundsDepositsPayoutsIntegrationTests {
     }
 
     @Test
+    void depositPaymentRowIsCommittedBeforeProviderInitiation() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID orgId = UUID.randomUUID();
+        String sessionToken = token(false);
+        String baseUrl = FakeProvider.get().baseUrl();
+        setSlowResponse(baseUrl, 1000);
+        try {
+            int before = fakePaymentCount(baseUrl);
+            Map<String, Object> body = depositBody(eventId, orgId, 1_000_000, 200_000);
+            HttpRequest request = HttpRequest.newBuilder(
+                    URI.create("http://localhost:" + port + "/api/v1/billing/deposits")
+                )
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .header("Authorization", "Bearer " + sessionToken)
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+                .build();
+            var future = client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+
+            waitForProviderPayment(baseUrl, before);
+            assertThat(future.isDone()).isFalse();
+            Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM payments p JOIN deposits d ON p.deposit_id = d.id WHERE d.event_id = ?",
+                Integer.class,
+                eventId
+            );
+            assertThat(count).isEqualTo(1);
+            String providerRef = jdbc.queryForObject(
+                "SELECT p.provider_ref FROM payments p JOIN deposits d ON p.deposit_id = d.id WHERE d.event_id = ?",
+                String.class,
+                eventId
+            );
+            assertThat(providerRef).isNotBlank();
+            assertThat(future.get(5, TimeUnit.SECONDS).statusCode()).isEqualTo(202);
+        } finally {
+            setSlowResponse(baseUrl, 0);
+        }
+    }
+
+    @Test
     void billingRoutesRequireAuthAndRefundsRequireAdmin() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID orderId = succeededOrder(eventId, "fake");
@@ -396,6 +438,31 @@ class RefundsDepositsPayoutsIntegrationTests {
         );
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
+    }
+
+    private void waitForProviderPayment(String baseUrl, int before) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (fakePaymentCount(baseUrl) <= before && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
+        assertThat(fakePaymentCount(baseUrl)).isGreaterThan(before);
+    }
+
+    private int fakePaymentCount(String baseUrl) throws Exception {
+        HttpResponse<String> response = client.send(
+            HttpRequest.newBuilder(URI.create(baseUrl + "/v1/payments")).timeout(Duration.ofSeconds(2)).GET().build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        return objectMapper.readTree(response.body()).path("payments").size();
+    }
+
+    private void setSlowResponse(String baseUrl, int delayMs) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + "/v1/config"))
+            .timeout(Duration.ofSeconds(2))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString("{\"default_slow_response_ms\":" + delayMs + "}"))
+            .build();
+        assertThat(client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
     }
 
     private String token(boolean admin) throws Exception {

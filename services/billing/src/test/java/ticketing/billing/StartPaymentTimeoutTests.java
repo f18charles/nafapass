@@ -27,6 +27,7 @@ import ticketing.billing.app.IdempotencyGuard;
 import ticketing.billing.app.PaymentResponse;
 import ticketing.billing.app.StartPayment;
 import ticketing.billing.app.StartPaymentRequest;
+import ticketing.billing.app.StartPaymentTransaction;
 import ticketing.billing.config.BillingProperties;
 import ticketing.billing.domain.Invoice;
 import ticketing.billing.domain.Payment;
@@ -58,8 +59,12 @@ class StartPaymentTimeoutTests {
 
         BillingProperties properties = new BillingProperties();
         properties.setCallbackUrl("http://callback");
+        ObjectMapper objectMapper = new ObjectMapper();
+        StartPaymentTransaction transactions = new StartPaymentTransaction(
+            invoices, payments, registry, idempotency, properties, objectMapper
+        );
         StartPayment service = new StartPayment(
-            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper(), mock(HandleCallback.class)
+            transactions, properties, metrics, mock(HandleCallback.class)
         );
         StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
         PaymentResponse response = service.start(request, "key-1", Instant.now());
