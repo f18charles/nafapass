@@ -580,6 +580,144 @@ async fn payment_after_expiry_is_honoured_or_rejected() {
 }
 
 #[tokio::test]
+async fn late_payment_rejects_when_other_buyer_holds_seat() {
+    let ctx = TestContext::new().await;
+    let (event_id, ticket_type_id) = seed_standard(&ctx, 1, 1000).await;
+    let auth_a = user_auth("0711000020", "ID-20");
+    let hold_a = place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth_a)
+        .await
+        .unwrap();
+    let order_a = match checkout_direct(&ctx, &hold_a.hold_token, "key-late-hold-a", &auth_a, None)
+        .await
+        .unwrap()
+    {
+        CheckoutOutcome::Created(order) => order,
+        _ => panic!("expected order"),
+    };
+    sqlx::query("UPDATE orders SET expires_at = now() - interval '1 second' WHERE id = $1")
+        .bind(order_a.id)
+        .execute(&ctx.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        expire_orders::expire_due_orders(&ctx.state).await.unwrap(),
+        1
+    );
+
+    let auth_b = user_auth("0711000021", "ID-21");
+    let hold_b = place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth_b)
+        .await
+        .unwrap();
+    assert_eq!(held_count(&ctx, ticket_type_id).await, 1);
+
+    let late =
+        confirm_payment::handle_payment_succeeded(&ctx.state, Uuid::new_v4(), None, order_a.id)
+            .await
+            .unwrap();
+    assert_eq!(late, ConfirmOutcome::Rejected);
+    let sold: i32 = sqlx::query_scalar("SELECT sold FROM inventory WHERE ticket_type_id = $1")
+        .bind(ticket_type_id)
+        .fetch_one(&ctx.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(sold, 0);
+    assert_eq!(held_count(&ctx, ticket_type_id).await, 1);
+    let reason: String = sqlx::query_scalar(
+        "SELECT payload->'data'->>'reason' FROM outbox WHERE routing_key = 'order.rejected' LIMIT 1",
+    )
+    .fetch_one(&ctx.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(reason, "no_seats");
+
+    let order_b = match checkout_direct(&ctx, &hold_b.hold_token, "key-late-hold-b", &auth_b, None)
+        .await
+        .unwrap()
+    {
+        CheckoutOutcome::Created(order) => order,
+        _ => panic!("expected order"),
+    };
+    let paid_b =
+        confirm_payment::handle_payment_succeeded(&ctx.state, Uuid::new_v4(), None, order_b.id)
+            .await
+            .unwrap();
+    assert_eq!(paid_b, ConfirmOutcome::Paid);
+    let sold_after: i32 =
+        sqlx::query_scalar("SELECT sold FROM inventory WHERE ticket_type_id = $1")
+            .bind(ticket_type_id)
+            .fetch_one(&ctx.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(sold_after, 1);
+}
+
+#[tokio::test]
+async fn late_payment_rejects_when_per_id_limit_exceeded() {
+    let ctx = TestContext::new().await;
+    let (event_id, ticket_type_id) = seed_standard(&ctx, 2, 1000).await;
+    sqlx::query("UPDATE booking_events SET per_id_limit = 1 WHERE event_id = $1")
+        .bind(event_id)
+        .execute(&ctx.state.pool)
+        .await
+        .unwrap();
+    let auth = user_auth("0711000022", "ID-22");
+    let hold_a = place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth)
+        .await
+        .unwrap();
+    let order_a = match checkout_direct(&ctx, &hold_a.hold_token, "key-limit-a", &auth, None)
+        .await
+        .unwrap()
+    {
+        CheckoutOutcome::Created(order) => order,
+        _ => panic!("expected order"),
+    };
+    sqlx::query("UPDATE orders SET expires_at = now() - interval '1 second' WHERE id = $1")
+        .bind(order_a.id)
+        .execute(&ctx.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        expire_orders::expire_due_orders(&ctx.state).await.unwrap(),
+        1
+    );
+
+    let hold_b = place_hold_direct(&ctx, event_id, vec![(ticket_type_id, 1)], &auth)
+        .await
+        .unwrap();
+    let order_b = match checkout_direct(&ctx, &hold_b.hold_token, "key-limit-b", &auth, None)
+        .await
+        .unwrap()
+    {
+        CheckoutOutcome::Created(order) => order,
+        _ => panic!("expected order"),
+    };
+    let paid_b =
+        confirm_payment::handle_payment_succeeded(&ctx.state, Uuid::new_v4(), None, order_b.id)
+            .await
+            .unwrap();
+    assert_eq!(paid_b, ConfirmOutcome::Paid);
+
+    let late =
+        confirm_payment::handle_payment_succeeded(&ctx.state, Uuid::new_v4(), None, order_a.id)
+            .await
+            .unwrap();
+    assert_eq!(late, ConfirmOutcome::Rejected);
+    let sold: i32 = sqlx::query_scalar("SELECT sold FROM inventory WHERE ticket_type_id = $1")
+        .bind(ticket_type_id)
+        .fetch_one(&ctx.state.pool)
+        .await
+        .unwrap();
+    assert_eq!(sold, 1);
+    let reason: String = sqlx::query_scalar(
+        "SELECT payload->'data'->>'reason' FROM outbox WHERE routing_key = 'order.rejected' LIMIT 1",
+    )
+    .fetch_one(&ctx.state.pool)
+    .await
+    .unwrap();
+    assert_eq!(reason, "no_seats");
+}
+
+#[tokio::test]
 async fn event_cancellation_releases_holds_and_rejects_late_payment() {
     let ctx = TestContext::new().await;
     let (event_id, ticket_type_id) = seed_standard(&ctx, 2, 1000).await;
