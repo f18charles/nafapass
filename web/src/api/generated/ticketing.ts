@@ -103,6 +103,8 @@ export interface components {
             event_id: string;
             event_name: string;
             venue_name: string;
+            /** @enum {string} */
+            status: "issuing" | "issued" | "void";
             /** Format: date-time */
             starts_at?: string;
             /** Format: date-time */

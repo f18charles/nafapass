@@ -17,6 +17,7 @@
       "properties": {
         "order_id": { "type": "string", "format": "uuid" },
         "event_id": { "type": "string", "format": "uuid" },
+        "buyer_user_id": { "type": "string", "format": "uuid" },
         "recipient": {
           "type": "object",
           "properties": {

@@ -5,6 +5,11 @@ import { EventListPage } from '../features/events/EventListPage';
 import { EventPage } from '../features/events/EventPage';
 import { DetailsPage } from '../features/checkout/DetailsPage';
 import { PayPage } from '../features/checkout/PayPage';
+import { TicketsPage } from '../features/tickets/TicketsPage';
+import { SignInPage } from '../features/auth/SignInPage';
+import { RegisterPage } from '../features/auth/RegisterPage';
+import { ResetPage } from '../features/auth/ResetPage';
+import { OrdersPage } from '../features/accounts/OrdersPage';
 import { PublicLayout, RoleLayout } from './layouts';
 
 function Public({ children }: { children: ReactNode }) {
@@ -55,7 +60,7 @@ export function AppRouter() {
           path="/tickets/:orderId"
           element={
             <Public>
-              <ComingSoon title="Tickets" />
+              <TicketsPage />
             </Public>
           }
         />
@@ -63,7 +68,7 @@ export function AppRouter() {
           path="/sign-in"
           element={
             <Public>
-              <ComingSoon title="Sign in" />
+              <SignInPage />
             </Public>
           }
         />
@@ -71,7 +76,7 @@ export function AppRouter() {
           path="/register"
           element={
             <Public>
-              <ComingSoon title="Create account" />
+              <RegisterPage />
             </Public>
           }
         />
@@ -79,7 +84,7 @@ export function AppRouter() {
           path="/reset"
           element={
             <Public>
-              <ComingSoon title="Reset password" />
+              <ResetPage />
             </Public>
           }
         />
@@ -87,7 +92,7 @@ export function AppRouter() {
           path="/account/orders"
           element={
             <Public>
-              <ComingSoon title="My orders" />
+              <OrdersPage />
             </Public>
           }
         />

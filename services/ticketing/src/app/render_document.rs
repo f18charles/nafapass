@@ -121,6 +121,35 @@ pub fn sign_ticket_token(ticket_id: Uuid, secret: &str) -> String {
     hex::encode(mac.finalize().into_bytes())
 }
 
+/// Create a signed, expiring order link token for a buyer.
+pub fn sign_order_token(order_id: Uuid, secret: &str, expires_at: i64) -> String {
+    let mut mac =
+        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts keys of any length");
+    mac.update(format!("{order_id}:{expires_at}").as_bytes());
+    format!("{expires_at}.{}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Verify a signed order link token and its expiry.
+pub fn verify_order_token(order_id: Uuid, token: &str, secret: &str, now: i64) -> bool {
+    let Some((expires_text, signature)) = token.trim().split_once('.') else {
+        return false;
+    };
+    let Ok(expires_at) = expires_text.parse::<i64>() else {
+        return false;
+    };
+    if expires_at <= now {
+        return false;
+    }
+    let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {
+        return false;
+    };
+    mac.update(format!("{order_id}:{expires_at}").as_bytes());
+    let Ok(provided) = hex::decode(signature) else {
+        return false;
+    };
+    mac.verify_slice(&provided).is_ok()
+}
+
 /// Verify a buyer link token in constant time.
 pub fn verify_ticket_token(ticket_id: Uuid, token: &str, secret: &str) -> bool {
     let Ok(mut mac) = HmacSha256::new_from_slice(secret.as_bytes()) else {

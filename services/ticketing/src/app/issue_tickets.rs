@@ -17,7 +17,7 @@ pub struct OrderItem {
     pub quantity: i32,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Default)]
 pub struct Recipient {
     #[serde(default)]
     pub email: String,
@@ -29,6 +29,8 @@ pub struct Recipient {
 pub struct OrderPaidData {
     pub order_id: Uuid,
     pub event_id: Uuid,
+    #[serde(default)]
+    pub buyer_user_id: Option<Uuid>,
     pub items: Vec<OrderItem>,
     #[serde(default)]
     pub recipient: Option<Recipient>,
@@ -92,13 +94,18 @@ where
     .await
     .map_err(db_error)?;
 
+    let recipient = data.recipient.clone().unwrap_or_default();
     if cancelled {
         sqlx::query(
-            "INSERT INTO orders (order_id, event_id, status) VALUES ($1, $2, 'cancelled') \
+            "INSERT INTO orders (order_id, event_id, status, buyer_user_id, recipient_phone, recipient_email) \
+             VALUES ($1, $2, 'cancelled', $3, $4, $5) \
              ON CONFLICT (order_id) DO UPDATE SET status = 'cancelled', updated_at = now()",
         )
         .bind(data.order_id)
         .bind(data.event_id)
+        .bind(data.buyer_user_id)
+        .bind(&recipient.phone)
+        .bind(&recipient.email)
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
@@ -107,13 +114,20 @@ where
     }
 
     sqlx::query(
-        "INSERT INTO orders (order_id, event_id, status) VALUES ($1, $2, 'paid') \
+        "INSERT INTO orders (order_id, event_id, status, buyer_user_id, recipient_phone, recipient_email) \
+         VALUES ($1, $2, 'paid', $3, $4, $5) \
          ON CONFLICT (order_id) DO UPDATE SET event_id = EXCLUDED.event_id, \
+         buyer_user_id = COALESCE(EXCLUDED.buyer_user_id, orders.buyer_user_id), \
+         recipient_phone = EXCLUDED.recipient_phone, \
+         recipient_email = EXCLUDED.recipient_email, \
          status = CASE WHEN orders.status = 'cancelled' THEN 'cancelled' ELSE 'paid' END, \
          updated_at = now()",
     )
     .bind(data.order_id)
     .bind(data.event_id)
+    .bind(data.buyer_user_id)
+    .bind(&recipient.phone)
+    .bind(&recipient.email)
     .execute(&mut *tx)
     .await
     .map_err(db_error)?;
