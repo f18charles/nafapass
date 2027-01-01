@@ -95,8 +95,13 @@ public class StartPayment {
                 properties.getCallbackUrl()
             );
             payment.setProviderRef(providerPayment.providerRef(), now);
-            payments.save(payment);
-            handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
+            if ("failed".equalsIgnoreCase(providerPayment.status())) {
+                payment.markFailed(now);
+                payments.save(payment);
+            } else {
+                payments.save(payment);
+                handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
+            }
         } catch (RuntimeException e) {
             log.warn("provider initiation did not complete; keeping payment pending payment_id={}", payment.getId());
         }

@@ -18,6 +18,7 @@ import ticketing.billing.adapter.persistence.PaymentRepository;
 import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
 import ticketing.billing.adapter.provider.ProviderException;
+import ticketing.billing.adapter.provider.ProviderPayment;
 import ticketing.billing.app.HandleCallback;
 import ticketing.billing.app.IdempotencyGuard;
 import ticketing.billing.app.PaymentResponse;
@@ -67,5 +68,41 @@ class StartPaymentTimeoutTests {
         verify(provider, org.mockito.Mockito.times(1)).initiatePayment(org.mockito.ArgumentMatchers.anyLong(), anyString(), any(), anyString());
         verify(idempotency).store(anyString(), org.mockito.ArgumentMatchers.eq(202), any());
         verify(provider, never()).queryPayment(anyString());
+    }
+
+    @Test
+    void providerReportedFailureMarksPaymentFailed() {
+        InvoiceRepository invoices = mock(InvoiceRepository.class);
+        PaymentRepository payments = mock(PaymentRepository.class);
+        PaymentProviderRegistry registry = mock(PaymentProviderRegistry.class);
+        IdempotencyGuard idempotency = mock(IdempotencyGuard.class);
+        MetricsRecorder metrics = mock(MetricsRecorder.class);
+        PaymentProvider provider = mock(PaymentProvider.class);
+
+        UUID orderId = UUID.randomUUID();
+        Invoice invoice = Invoice.create(
+            "INV-000002", orderId, UUID.randomUUID(), 10000, "KES", false,
+            ticketing.billing.domain.InvoiceStatus.open, "invoice_v1", "{}", Instant.now()
+        );
+        when(invoices.findByOrderId(orderId)).thenReturn(Optional.of(invoice));
+        when(idempotency.claim(anyString(), anyString(), any(), any())).thenReturn(Optional.empty());
+        when(registry.require("fake")).thenReturn(provider);
+        when(provider.initiatePayment(10000, "KES", null, "http://callback"))
+            .thenReturn(new ProviderPayment("ref-failed", "failed", 10000, "KES"));
+        when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        BillingProperties properties = new BillingProperties();
+        properties.setCallbackUrl("http://callback");
+        StartPayment service = new StartPayment(
+            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper(), mock(HandleCallback.class)
+        );
+        StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
+        PaymentResponse response = service.start(request, "key-failed", Instant.now());
+
+        assertThat(response.status()).isEqualTo(PaymentStatus.failed.name());
+        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
+        verify(payments, org.mockito.Mockito.times(2)).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.failed);
+        assertThat(captor.getValue().getProviderRef()).isEqualTo("ref-failed");
     }
 }

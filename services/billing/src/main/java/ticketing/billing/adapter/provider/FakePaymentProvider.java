@@ -33,6 +33,13 @@ public class FakePaymentProvider implements PaymentProvider {
     public String name() { return "fake"; }
 
     @Override
+    public boolean configured() {
+        String secret = properties.getFakeProviderWebhookSecret();
+        String baseUrl = properties.getFakeProviderBaseUrl();
+        return secret != null && !secret.isBlank() && baseUrl != null && !baseUrl.isBlank();
+    }
+
+    @Override
     public ProviderPayment initiatePayment(long amountCents, String currencyCode, String phone, String callbackUrl) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("amount_cents", amountCents);

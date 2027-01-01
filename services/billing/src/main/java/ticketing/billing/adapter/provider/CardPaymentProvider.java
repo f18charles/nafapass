@@ -8,6 +8,9 @@ public class CardPaymentProvider implements PaymentProvider {
     public String name() { return "card"; }
 
     @Override
+    public boolean configured() { return false; }
+
+    @Override
     public ProviderPayment initiatePayment(long amountCents, String currencyCode, String phone, String callbackUrl) {
         throw new ProviderException("card provider is not configured");
     }

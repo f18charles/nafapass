@@ -22,7 +22,9 @@ The service listens on `BILLING_HTTP_PORT` (default `8083`) and exposes:
 - `GET /health/ready` and `/api/v1/billing/health/ready` (checks PostgreSQL and RabbitMQ)
 - `GET /metrics` and `/api/v1/billing/metrics`
 - `GET /api/v1/billing/invoices/{invoice_id}` (signed link token or admin session)
+- `GET /api/v1/billing/payment-providers` (configured providers only)
 - `POST /api/v1/billing/payments` (bearer token required)
+- `GET /api/v1/billing/payments/{payment_id}` (bearer token required)
 - `POST /api/v1/billing/callbacks/{provider}` (provider signature verification)
 - Admin-only `POST /api/v1/billing/refunds` and `GET /api/v1/billing/refunds/admin`
 - Session-authenticated `POST /api/v1/billing/deposits` and
@@ -40,6 +42,8 @@ M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
 - Invoice snapshots are immutable and rendered on demand from `templates/invoice_v1.html`.
 - Provider timeouts leave payments `pending`; callbacks are verified, stored once, and early
   callbacks are matched after payment persistence.
+- Confirmed failures mark the payment `failed` and remain queryable; the invoice stays open
+  so a buyer can retry while the order is valid. Unconfigured providers are hidden and rejected.
 - Deposit state maps to `cleared=true` only for `held` without open organiser shortfall.
 - Refunds reserve against the paid amount, retry with backoff, then move to `needs_admin`.
 - Payouts require `event.completed` and admin approval; open refunds block approval;
