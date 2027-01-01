@@ -1,0 +1,181 @@
+import type { ReactNode } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { ComingSoon } from '../features/common/ComingSoon';
+import { PublicLayout, RoleLayout } from './layouts';
+
+function Public({ children }: { children: ReactNode }) {
+  return <PublicLayout>{children}</PublicLayout>;
+}
+
+function Role({ title, children }: { title: string; children: ReactNode }) {
+  return <RoleLayout title={title}>{children}</RoleLayout>;
+}
+
+export function AppRouter() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <Public>
+              <ComingSoon title="Events" />
+            </Public>
+          }
+        />
+        <Route
+          path="/events/:id"
+          element={
+            <Public>
+              <ComingSoon title="Event details" />
+            </Public>
+          }
+        />
+        <Route
+          path="/checkout/details"
+          element={
+            <Public>
+              <ComingSoon title="Checkout details" />
+            </Public>
+          }
+        />
+        <Route
+          path="/checkout/pay"
+          element={
+            <Public>
+              <ComingSoon title="Pay" />
+            </Public>
+          }
+        />
+        <Route
+          path="/tickets/:orderId"
+          element={
+            <Public>
+              <ComingSoon title="Tickets" />
+            </Public>
+          }
+        />
+        <Route
+          path="/sign-in"
+          element={
+            <Public>
+              <ComingSoon title="Sign in" />
+            </Public>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <Public>
+              <ComingSoon title="Create account" />
+            </Public>
+          }
+        />
+        <Route
+          path="/reset"
+          element={
+            <Public>
+              <ComingSoon title="Reset password" />
+            </Public>
+          }
+        />
+        <Route
+          path="/account/orders"
+          element={
+            <Public>
+              <ComingSoon title="My orders" />
+            </Public>
+          }
+        />
+        <Route
+          path="/organise"
+          element={
+            <Role title="Organise">
+              <ComingSoon title="My events" />
+            </Role>
+          }
+        />
+        <Route
+          path="/organise/events/new"
+          element={
+            <Role title="Organise">
+              <ComingSoon title="New event" />
+            </Role>
+          }
+        />
+        <Route
+          path="/organise/events/:id"
+          element={
+            <Role title="Organise">
+              <ComingSoon title="Event management" />
+            </Role>
+          }
+        />
+        <Route
+          path="/organise/events/:id/staff"
+          element={
+            <Role title="Organise">
+              <ComingSoon title="Gate staff" />
+            </Role>
+          }
+        />
+        <Route
+          path="/organise/events/:id/money"
+          element={
+            <Role title="Organise">
+              <ComingSoon title="Deposit and payout" />
+            </Role>
+          }
+        />
+        <Route
+          path="/gate"
+          element={
+            <Role title="Gate">
+              <ComingSoon title="Assigned events" />
+            </Role>
+          }
+        />
+        <Route
+          path="/gate/:eventId"
+          element={
+            <Role title="Gate">
+              <ComingSoon title="Scan tickets" />
+            </Role>
+          }
+        />
+        <Route
+          path="/admin/organisers"
+          element={
+            <Role title="Admin">
+              <ComingSoon title="Organiser approvals" />
+            </Role>
+          }
+        />
+        <Route
+          path="/admin/refunds"
+          element={
+            <Role title="Admin">
+              <ComingSoon title="Refunds" />
+            </Role>
+          }
+        />
+        <Route
+          path="/admin/payouts"
+          element={
+            <Role title="Admin">
+              <ComingSoon title="Payouts" />
+            </Role>
+          }
+        />
+        <Route
+          path="*"
+          element={
+            <Public>
+              <ComingSoon title="Page not found" />
+            </Public>
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}

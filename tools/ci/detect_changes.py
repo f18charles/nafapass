@@ -34,6 +34,7 @@ SERVICE_DIRS = {
 CONTRACT_DIRS = ["contracts/http", "contracts/rpc", "contracts/events"]
 INFRA_DIRS = ["infra", "docs/platform-conventions.md"]
 TOOLS_DIRS = ["tools"]
+WEB_DIRS = ["web"]
 
 
 def run_git_diff(base: str, head: str) -> list[str]:
@@ -58,6 +59,7 @@ def detect_changed_components(changed_files: list[str]) -> dict:
     contracts = False
     infra = False
     tools = False
+    web = False
 
     for f in changed_files:
         # Check service directories
@@ -75,12 +77,16 @@ def detect_changed_components(changed_files: list[str]) -> dict:
             # Check tools
             elif any(f.startswith(d + "/") for d in TOOLS_DIRS):
                 tools = True
+            # Check web
+            elif any(f.startswith(d + "/") for d in WEB_DIRS):
+                web = True
 
     return {
         "services": sorted(services),
         "contracts": contracts,
         "infra": infra,
         "tools": tools,
+        "web": web,
     }
 
 
@@ -105,6 +111,7 @@ def main():
             "contracts": True,
             "infra": True,
             "tools": True,
+            "web": True,
         }
     else:
         result = detect_changed_components(changed_files)

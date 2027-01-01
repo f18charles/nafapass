@@ -1,0 +1,653 @@
+import type {
+  CheckInResponse,
+  Deposit,
+  Event,
+  EventMoney,
+  GateDashboard,
+  GateEvent,
+  Order,
+  OrderTickets,
+  Organisation,
+  Payment,
+  Payout,
+  PublicTicketType,
+  Refund,
+  Ticket,
+  TicketType,
+} from './types';
+
+type MockMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+interface MockRequest {
+  method: MockMethod;
+  path: string;
+  query?: Record<string, string>;
+  body?: any;
+  token?: string | null;
+}
+
+interface MockResponse {
+  status: number;
+  body: any;
+}
+
+export class MockHttpError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const nowIso = () => new Date().toISOString();
+const future = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+const uuid = () =>
+  typeof crypto !== 'undefined' && crypto.randomUUID
+    ? crypto.randomUUID()
+    : '00000000-0000-4000-8000-' + Math.random().toString(16).slice(2, 14).padStart(12, '0');
+
+const state = createMockState();
+
+function createMockState() {
+  const eventId = '11111111-1111-4111-8111-111111111111';
+  const draftEventId = '22222222-2222-4222-8222-222222222222';
+  const ticketTypeId = '33333333-3333-4333-8333-333333333333';
+  const soldOutTypeId = '44444444-4444-4444-8444-444444444444';
+  const events: Event[] = [
+    {
+      id: eventId,
+      name: 'Nairobi Live',
+      description: 'An evening of live music at the Main Hall.',
+      venue_name: 'Main Hall',
+      timezone: 'Africa/Nairobi',
+      status: 'published',
+      version: 1,
+      starts_at: future(60 * 24 * 14),
+      ends_at: future(60 * 24 * 14 + 180),
+      per_id_limit: 4,
+      starting_price_cents: 0,
+      currency_code: 'KES',
+      sold_out: false,
+    },
+    {
+      id: draftEventId,
+      name: 'Draft showcase',
+      description: 'Still being prepared.',
+      venue_name: 'Studio',
+      timezone: 'Africa/Nairobi',
+      status: 'draft',
+      version: 1,
+      starts_at: future(60 * 24 * 30),
+      ends_at: future(60 * 24 * 30 + 120),
+      per_id_limit: 2,
+      starting_price_cents: 150000,
+      currency_code: 'KES',
+      sold_out: false,
+    },
+  ];
+  const ticketTypes: Record<string, PublicTicketType[]> = {
+    [eventId]: [
+      {
+        id: ticketTypeId,
+        name: 'General',
+        price_cents: 0,
+        currency_code: 'KES',
+        capacity: 50,
+        remaining: 40,
+        on_sale: true,
+        on_sale_from: future(-60),
+        on_sale_to: future(60 * 24 * 14),
+      },
+      {
+        id: soldOutTypeId,
+        name: 'VIP',
+        price_cents: 250000,
+        currency_code: 'KES',
+        capacity: 10,
+        remaining: 0,
+        on_sale: true,
+        on_sale_from: future(-60),
+        on_sale_to: future(60 * 24 * 14),
+      },
+    ],
+  };
+  const orders = new Map<string, Order & { _pollCount?: number; _paymentStarted?: boolean }>();
+  const holds = new Map<string, { expires_at: string; event_id: string; items: any }>();
+  const tickets = new Map<string, OrderTickets>();
+  const staff: Record<string, string[]> = { [eventId]: [] };
+  const organisers: Organisation[] = [
+    {
+      org_id: '55555555-5555-4555-8555-555555555555',
+      name: 'Nairobi Events Ltd',
+      status: 'pending',
+      created_at: future(-120),
+    },
+  ];
+  const refunds: Refund[] = [
+    {
+      id: '66666666-6666-4666-8666-666666666666',
+      order_id: '77777777-7777-4777-8777-777777777777',
+      status: 'failed',
+      amount_cents: 100000,
+      created_at: future(-600),
+    },
+  ];
+  const payouts: Payout[] = [
+    {
+      id: '88888888-8888-4888-8888-888888888888',
+      event_id: eventId,
+      org_id: organisers[0].org_id,
+      gross_cents: 500000,
+      refunds_cents: 0,
+      fee_cents: 50000,
+      deposit_cents: 200000,
+      net_cents: 650000,
+      currency_code: 'KES',
+      status: 'pending_approval',
+      created_at: future(-300),
+    },
+  ];
+  const deposits: Record<string, Deposit> = {
+    [eventId]: {
+      id: '99999999-9999-4999-8999-999999999999',
+      event_id: eventId,
+      org_id: organisers[0].org_id,
+      state: 'held',
+      expected_gross_cents: 500000,
+      amount_cents: 200000,
+      returned_cents: 0,
+      shortfall_cents: 0,
+    },
+  };
+  return {
+    events,
+    eventId,
+    draftEventId,
+    ticketTypeId,
+    soldOutTypeId,
+    ticketTypes,
+    orders,
+    holds,
+    tickets,
+    staff,
+    organisers,
+    refunds,
+    payouts,
+    deposits,
+  };
+}
+
+export function resetMocks() {
+  const fresh = createMockState();
+  Object.assign(state, fresh);
+}
+
+function fail(status: number, code: string, message: string): never {
+  throw new MockHttpError(status, code, message);
+}
+
+function match(path: string, pattern: RegExp): RegExpMatchArray | null {
+  return path.match(pattern);
+}
+
+export async function mockRequest(req: MockRequest): Promise<MockResponse> {
+  const { method, path, query = {}, body, token } = req;
+  const authed = Boolean(token);
+  const authenticated = authed && !token?.startsWith('guest');
+
+  if (method === 'GET' && path === '/api/v1/events/events') {
+    const q = (query.q || '').toLowerCase();
+    const items = state.events.filter(
+      (event) =>
+        event.status === 'published' &&
+        (!q ||
+          event.name?.toLowerCase().includes(q) ||
+          event.venue_name?.toLowerCase().includes(q)),
+    );
+    return { status: 200, body: { items } };
+  }
+
+  if (method === 'POST' && path === '/api/v1/events/events') {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const draft: Event = {
+      id: uuid(),
+      name: body.name,
+      description: body.description || '',
+      venue_name: body.venue_name || '',
+      timezone: body.timezone || 'Africa/Nairobi',
+      status: 'draft',
+      version: 1,
+      starts_at: body.starts_at,
+      ends_at: body.ends_at,
+      per_id_limit: body.per_id_limit ?? 4,
+      starting_price_cents: 0,
+      currency_code: 'KES',
+      sold_out: false,
+    };
+    state.events.push(draft);
+    state.ticketTypes[draft.id!] = [];
+    return { status: 201, body: draft };
+  }
+
+  if (method === 'GET' && path === '/api/v1/events/organiser/events') {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    return { status: 200, body: { items: state.events } };
+  }
+
+  let m = match(path, /^\/api\/v1\/events\/organiser\/events\/([^/]+)\/stats$/);
+  if (method === 'GET' && m) {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const event = state.events.find((e) => e.id === m![1]);
+    if (!event) fail(404, 'events.not_found', 'event not found');
+    const types = state.ticketTypes[event.id!] || [];
+    const capacity = types.reduce((sum, t) => sum + t.capacity, 0);
+    const remaining = types.reduce((sum, t) => sum + t.remaining, 0);
+    const sold = capacity - remaining;
+    return {
+      status: 200,
+      body: {
+        event_id: event.id,
+        capacity,
+        tickets_sold: sold,
+        gross_cents: sold * (types[0]?.price_cents || 0),
+        refunds_cents: 0,
+        fees_cents: 0,
+        admitted_count: 0,
+        denied_count: 0,
+      },
+    };
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)$/);
+  if (m) {
+    const event = state.events.find((e) => e.id === m![1]);
+    if (!event) fail(404, 'events.not_found', 'event not found');
+    if (method === 'GET') return { status: 200, body: event };
+    if (method === 'PATCH') {
+      if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+      Object.assign(event, { ...body, version: (event.version || 1) + 1 });
+      return { status: 200, body: event };
+    }
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/ticket-types$/);
+  if (m) {
+    const event = state.events.find((e) => e.id === m![1]);
+    if (method === 'GET') {
+      if (!event || event.status !== 'published') fail(404, 'events.not_found', 'event not found');
+      const items = state.ticketTypes[event!.id!] || [];
+      return { status: 200, body: { items } };
+    }
+    if (method === 'POST') {
+      if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+      const item: TicketType = {
+        id: uuid() as string,
+        name: body.name,
+        price_cents: body.price_cents,
+        currency_code: body.currency_code,
+        capacity: body.capacity,
+        on_sale_from: body.on_sale_from,
+        on_sale_to: body.on_sale_to,
+        on_sale: body.on_sale ?? true,
+      };
+      (state.ticketTypes[m![1]] ||= []).push({
+        ...item,
+        id: item.id as string,
+        on_sale: item.on_sale ?? true,
+        remaining: item.capacity,
+      });
+      return { status: 201, body: item };
+    }
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/ticket-types\/([^/]+)$/);
+  if (m && (method === 'PATCH' || method === 'DELETE')) {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const list = state.ticketTypes[m[1]] || [];
+    const index = list.findIndex((t) => t.id === m![2]);
+    if (index < 0) fail(404, 'events.not_found', 'ticket type not found');
+    if (method === 'DELETE') {
+      list.splice(index, 1);
+      return { status: 204, body: null };
+    }
+    Object.assign(list[index], body);
+    return { status: 200, body: list[index] };
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/publish$/);
+  if (m && method === 'POST') {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const event = state.events.find((e) => e.id === m![1]);
+    if (!event) fail(404, 'events.not_found', 'event not found');
+    event!.status = 'published';
+    event!.version = (event!.version || 1) + 1;
+    return { status: 200, body: event };
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/cancel$/);
+  if (m && method === 'POST') {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const event = state.events.find((e) => e.id === m![1]);
+    if (!event) fail(404, 'events.not_found', 'event not found');
+    event!.status = 'cancelled';
+    event!.version = (event!.version || 1) + 1;
+    return { status: 200, body: event };
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/staff$/);
+  if (m) {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    const list = (state.staff[m![1]] ||= []);
+    if (method === 'GET') {
+      return { status: 200, body: { items: list.map((user_id) => ({ user_id })) } };
+    }
+    if (method === 'POST') {
+      if (!list.includes(body.user_id)) list.push(body.user_id);
+      return { status: 201, body: { status: 'assigned' } };
+    }
+  }
+
+  m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/staff\/([^/]+)$/);
+  if (m && method === 'DELETE') {
+    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    state.staff[m[1]] = (state.staff[m[1]] || []).filter((id) => id !== m![2]);
+    return { status: 204, body: null };
+  }
+
+  // Identity
+  if (method === 'POST' && path === '/api/v1/identity/register') {
+    return { status: 201, body: { user_id: uuid(), verification_sent: true } };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/sign-in') {
+    if (body.password === 'wrong') fail(401, 'identity.invalid_credentials', 'bad credentials');
+    return {
+      status: 200,
+      body: { session_token: 'mock-session-token', expires_at: future(15) },
+    };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/password-reset') {
+    return { status: 202, body: null };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/password-reset/confirm') {
+    return { status: 204, body: null };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/guest/otp') {
+    return { status: 202, body: null };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/guest/verify') {
+    if (body.code !== '123456') fail(400, 'identity.invalid_code', 'code wrong or expired');
+    return {
+      status: 200,
+      body: { guest_token: 'guest-mock-token', phone: body.phone, expires_at: future(15) },
+    };
+  }
+  if (method === 'GET' && path === '/api/v1/identity/admin/organisers') {
+    if (!authenticated) fail(403, 'identity.forbidden', 'admin role required');
+    const status = query.status || 'pending';
+    return {
+      status: 200,
+      body: { items: state.organisers.filter((org) => org.status === status) },
+    };
+  }
+  if (method === 'POST' && path === '/api/v1/identity/admin/organisers/approve') {
+    if (!authenticated) fail(403, 'identity.forbidden', 'admin role required');
+    const org = state.organisers.find((o) => o.org_id === body.org_id);
+    if (!org) fail(404, 'identity.org_not_found', 'organisation not found');
+    org!.status = body.decision === 'approve' ? 'approved' : 'rejected';
+    return { status: 204, body: null };
+  }
+  if (method === 'GET' && path === '/api/v1/identity/organisations') {
+    if (!authenticated) fail(401, 'identity.unauthenticated', 'authentication required');
+    return { status: 200, body: { items: state.organisers } };
+  }
+
+  // Booking
+  if (method === 'POST' && path === '/api/v1/booking/holds') {
+    if (!authed) fail(401, 'booking.unauthenticated', 'missing bearer token');
+    const items = body.items.map((item: any) => {
+      const type = (state.ticketTypes[body.event_id] || []).find((t) => t.id === item.ticket_type_id);
+      if (!type) fail(400, 'booking.ticket_type_invalid', 'ticket type not found');
+      if (item.quantity > type!.remaining) fail(409, 'booking.seat_unavailable', 'not enough seats available');
+      return { ...item, unit_price_cents: type!.price_cents };
+    });
+    const hold_token = uuid();
+    const expires_at = future(10);
+    state.holds.set(hold_token, { expires_at, event_id: body.event_id, items });
+    return { status: 201, body: { hold_token, expires_at, items } };
+  }
+  if (method === 'DELETE' && match(path, /^\/api\/v1\/booking\/holds\//)) {
+    return { status: 204, body: null };
+  }
+  if (method === 'POST' && path === '/api/v1/booking/checkout') {
+    if (!authed) fail(401, 'booking.unauthenticated', 'missing bearer token');
+    const hold = state.holds.get(body.hold_token);
+    if (!hold) fail(409, 'booking.hold_expired', 'hold is expired or no longer exists');
+    const total = hold!.items.reduce(
+      (sum: number, item: any) => sum + item.unit_price_cents * item.quantity,
+      0,
+    );
+    const order: Order = {
+      id: uuid(),
+      event_id: hold!.event_id,
+      event_name: state.events.find((e) => e.id === hold!.event_id)?.name,
+      starts_at: state.events.find((e) => e.id === hold!.event_id)?.starts_at,
+      created_at: nowIso(),
+      status: total === 0 ? 'paid' : 'pending',
+      total_cents: total,
+      currency_code: 'KES',
+      items: hold!.items.map((item: any) => ({
+        ticket_type_id: item.ticket_type_id,
+        quantity: item.quantity,
+        unit_price_cents: item.unit_price_cents,
+      })),
+    };
+    state.orders.set(order.id!, order);
+    if (total === 0) {
+      createMockTickets(order);
+    }
+    return { status: 201, body: order };
+  }
+  if (method === 'GET' && path === '/api/v1/booking/orders') {
+    if (!authenticated) fail(401, 'booking.unauthenticated', 'missing bearer token');
+    return { status: 200, body: { items: [...state.orders.values()].filter((o) => !o.id?.startsWith('guest')) } };
+  }
+  m = match(path, /^\/api\/v1\/booking\/orders\/([^/]+)$/);
+  if (m && method === 'GET') {
+    const order = state.orders.get(m[1]);
+    if (!order) fail(404, 'booking.order_not_found', 'order not found');
+    order!._pollCount = (order!._pollCount || 0) + 1;
+    if (order!.status === 'pending' && order!._paymentStarted && order!._pollCount >= 2) {
+      order!.status = 'paid';
+      createMockTickets(order!);
+    }
+    return { status: 200, body: order };
+  }
+
+  // Ticketing
+  m = match(path, /^\/api\/v1\/ticketing\/orders\/([^/]+)\/tickets$/);
+  if (m && method === 'GET') {
+    const existing = state.tickets.get(m[1]);
+    if (existing) return { status: 200, body: existing };
+    if (!authed && !query.token) fail(401, 'ticketing.unauthenticated', 'missing bearer token or buyer link token');
+    const order = state.orders.get(m[1]);
+    if (!order) {
+      return {
+        status: 200,
+        body: {
+          order_id: m[1],
+          event_id: '',
+          event_name: '',
+          venue_name: '',
+          ticket_count: 0,
+          issued_count: 0,
+          tickets: [],
+        },
+      };
+    }
+    return {
+      status: 200,
+      body: {
+        order_id: order.id,
+        event_id: order.event_id,
+        event_name: order.event_name,
+        venue_name: state.events.find((e) => e.id === order.event_id)?.venue_name || '',
+        starts_at: order.starts_at,
+        ticket_count: order.items?.reduce((sum, item) => sum + (item.quantity ?? 0), 0) || 0,
+        issued_count: 0,
+        tickets: [],
+      },
+    };
+  }
+  if (method === 'GET' && path === '/api/v1/ticketing/gates/events') {
+    if (!authenticated) fail(401, 'ticketing.unauthenticated', 'missing bearer token');
+    const items: GateEvent[] = state.events
+      .filter((e) => e.status === 'published')
+      .map((e) => ({
+        event_id: e.id!,
+        name: e.name || '',
+        venue_name: e.venue_name || '',
+        starts_at: e.starts_at,
+        ends_at: e.ends_at,
+        status: 'published',
+      }));
+    return { status: 200, body: { items } };
+  }
+  if (method === 'POST' && path === '/api/v1/ticketing/check-in') {
+    if (!authenticated) fail(403, 'ticketing.staff_not_assigned', 'staff member is not assigned to this event');
+    const allTickets = [...state.tickets.values()].flatMap((order) => order.tickets);
+    const ticket = allTickets.find((t) => t.code === String(body.code).replace(/\s+/g, '').toUpperCase());
+    if (!ticket) return { status: 200, body: { status: 'invalid' } satisfies CheckInResponse };
+    if (ticket.status === 'used')
+      return { status: 200, body: { status: 'already_used', scanned_at: ticket.used_at } };
+    if (ticket.status === 'void') return { status: 200, body: { status: 'void' } };
+    ticket.status = 'used';
+    ticket.used_at = nowIso();
+    return { status: 200, body: { status: 'admitted', scanned_at: ticket.used_at } };
+  }
+  if (method === 'GET' && path === '/api/v1/ticketing/gates/dashboard') {
+    if (!authenticated) fail(401, 'ticketing.unauthenticated', 'missing bearer token');
+    const allTickets = [...state.tickets.values()].flatMap((order) => order.tickets);
+    const admitted = allTickets.filter((t) => t.status === 'used').length;
+    return { status: 200, body: { admitted_count: admitted, denied_count: 0 } satisfies GateDashboard };
+  }
+
+  // Billing
+  if (method === 'POST' && path === '/api/v1/billing/payments') {
+    if (!authed) fail(401, 'billing.unauthenticated', 'missing bearer token');
+    const order = state.orders.get(body.order_id);
+    if (!order) fail(404, 'billing.invoice_not_found', 'invoice not found');
+    order!._paymentStarted = true;
+    const payment: Payment = {
+      id: uuid(),
+      status: 'pending',
+      amount_cents: body.amount_cents,
+      currency_code: body.currency_code,
+      created_at: nowIso(),
+    };
+    return { status: 202, body: payment };
+  }
+  if (method === 'GET' && path === '/api/v1/billing/refunds/admin') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    return { status: 200, body: state.refunds };
+  }
+  if (method === 'POST' && path === '/api/v1/billing/refunds') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    const refund: Refund = {
+      id: uuid(),
+      order_id: body.order_id,
+      status: 'pending',
+      amount_cents: 0,
+      created_at: nowIso(),
+    };
+    state.refunds.push(refund);
+    return { status: 201, body: refund };
+  }
+  if (method === 'GET' && path === '/api/v1/billing/payouts') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    return { status: 200, body: state.payouts };
+  }
+  m = match(path, /^\/api\/v1\/billing\/payouts\/([^/]+)\/approve$/);
+  if (m && method === 'POST') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    const payout = state.payouts.find((p) => p.id === m![1]);
+    if (!payout) fail(404, 'billing.payout_not_found', 'payout not found');
+    payout!.status = 'approved';
+    payout!.approved_at = nowIso();
+    return { status: 202, body: payout };
+  }
+  if (method === 'GET' && path === '/api/v1/billing/deposits') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'session required');
+    const deposit = state.deposits[query.event_id];
+    if (!deposit) fail(404, 'billing.deposit_not_found', 'deposit not found');
+    return { status: 200, body: deposit };
+  }
+  if (method === 'POST' && path === '/api/v1/billing/deposits') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'session required');
+    const deposit: Deposit = {
+      id: uuid(),
+      event_id: body.event_id,
+      org_id: body.org_id,
+      state: 'pending',
+      expected_gross_cents: body.expected_gross_cents,
+      amount_cents: body.amount_cents,
+      returned_cents: 0,
+      shortfall_cents: 0,
+    };
+    state.deposits[body.event_id] = deposit;
+    return { status: 202, body: deposit };
+  }
+  m = match(path, /^\/api\/v1\/billing\/events\/([^/]+)\/money$/);
+  if (m && method === 'GET') {
+    if (!authenticated) fail(401, 'billing.forbidden', 'session required');
+    const eventId = m[1];
+    const deposit = state.deposits[eventId] || null;
+    const payout = state.payouts.find((p) => p.event_id === eventId) || null;
+    const money: EventMoney = {
+      event_id: eventId,
+      org_id: deposit?.org_id || payout?.org_id || state.organisers[0].org_id,
+      currency_code: 'KES',
+      gross_cents: payout?.gross_cents || 0,
+      refunds_cents: payout?.refunds_cents || 0,
+      fees_cents: payout?.fee_cents || 0,
+      deposit_cents: deposit?.amount_cents || 0,
+      estimated_payout_cents: payout?.net_cents || 0,
+      deposit,
+      payout,
+    };
+    return { status: 200, body: money };
+  }
+
+  fail(404, 'gateway.route_not_found', `No mock route for ${method} ${path}`);
+}
+
+function createMockTickets(order: Order) {
+  const event = state.events.find((e) => e.id === order.event_id);
+  const ticketsList: Ticket[] =
+    order.items?.flatMap((item) =>
+      Array.from({ length: item.quantity ?? 0 }, (_, index) => ({
+        id: uuid(),
+        ticket_type_id: item.ticket_type_id ?? '',
+        seat_no: index + 1,
+        code: `ABCDEFGH${String(index + 1).padStart(3, '0')}`,
+        status: 'valid' as const,
+        position: index + 1,
+      })),
+    ) || [];
+  ticketsList.forEach((ticket, index) => {
+    ticket.position = index + 1;
+  });
+  const issued: OrderTickets = {
+    order_id: order.id!,
+    event_id: order.event_id!,
+    event_name: order.event_name || event?.name || '',
+    venue_name: event?.venue_name || '',
+    starts_at: order.starts_at || event?.starts_at,
+    ends_at: event?.ends_at,
+    ticket_count: ticketsList.length,
+    issued_count: ticketsList.length,
+    tickets: ticketsList,
+  };
+  state.tickets.set(order.id!, issued);
+}

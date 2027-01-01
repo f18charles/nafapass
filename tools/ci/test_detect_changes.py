@@ -73,6 +73,20 @@ def test_detect_changes_tools():
     assert result["infra"] is False
 
 
+def test_detect_changes_web():
+    """Changes in web/ should set web=True."""
+    changed_files = [
+        "web/src/main.tsx",
+        "web/package.json",
+    ]
+    result = detect_changes.detect_changed_components(changed_files)
+    assert result["web"] is True
+    assert result["services"] == []
+    assert result["contracts"] is False
+    assert result["infra"] is False
+    assert result["tools"] is False
+
+
 def test_detect_changes_mixed():
     """Mixed changes should flag all components."""
     changed_files = [
