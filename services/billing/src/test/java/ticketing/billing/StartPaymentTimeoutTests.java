@@ -2,9 +2,13 @@ package ticketing.billing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,7 +52,7 @@ class StartPaymentTimeoutTests {
         when(invoices.findByOrderId(orderId)).thenReturn(Optional.of(invoice));
         when(idempotency.claim(anyString(), anyString(), any(), any())).thenReturn(Optional.empty());
         when(registry.require("fake")).thenReturn(provider);
-        when(provider.initiatePayment(10000, "KES", null, "http://callback"))
+        when(provider.initiatePayment(eq(10000L), eq("KES"), isNull(), eq("http://callback"), anyString()))
             .thenThrow(new ProviderException("timeout"));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -62,10 +66,12 @@ class StartPaymentTimeoutTests {
 
         assertThat(response.status()).isEqualTo(PaymentStatus.pending.name());
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(payments, org.mockito.Mockito.times(1)).save(captor.capture());
-        assertThat(captor.getValue().getProviderRef()).isNull();
-        verify(provider, org.mockito.Mockito.times(1)).initiatePayment(org.mockito.ArgumentMatchers.anyLong(), anyString(), any(), anyString());
-        verify(idempotency).store(anyString(), org.mockito.ArgumentMatchers.eq(202), any());
+        verify(payments, times(1)).save(captor.capture());
+        assertThat(captor.getValue().getProviderRef()).isNotBlank();
+        ArgumentCaptor<String> refCaptor = ArgumentCaptor.forClass(String.class);
+        verify(provider, times(1)).initiatePayment(eq(10000L), eq("KES"), isNull(), eq("http://callback"), refCaptor.capture());
+        assertThat(captor.getValue().getProviderRef()).isEqualTo(refCaptor.getValue());
+        verify(idempotency).store(anyString(), eq(202), any());
         verify(provider, never()).queryPayment(anyString());
     }
 }

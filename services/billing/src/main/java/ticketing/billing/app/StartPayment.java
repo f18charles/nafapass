@@ -12,6 +12,7 @@ import ticketing.billing.adapter.persistence.InvoiceRepository;
 import ticketing.billing.adapter.persistence.PaymentRepository;
 import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
+import ticketing.billing.adapter.provider.ProviderException;
 import ticketing.billing.adapter.provider.ProviderPayment;
 import ticketing.billing.config.BillingProperties;
 import ticketing.billing.domain.Invoice;
@@ -85,6 +86,8 @@ public class StartPayment {
             request.phone(),
             now
         );
+        String clientReference = payment.getId().toString();
+        payment.setProviderRef(clientReference, now);
         payments.save(payment);
 
         try {
@@ -92,8 +95,12 @@ public class StartPayment {
                 payment.getAmountCents(),
                 payment.getCurrencyCode(),
                 payment.getPhone(),
-                properties.getCallbackUrl()
+                properties.getCallbackUrl(),
+                clientReference
             );
+            if (!clientReference.equals(providerPayment.providerRef())) {
+                throw new ProviderException("provider did not echo client reference");
+            }
             payment.setProviderRef(providerPayment.providerRef(), now);
             payments.save(payment);
             handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);

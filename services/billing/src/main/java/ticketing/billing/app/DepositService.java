@@ -13,6 +13,7 @@ import ticketing.billing.adapter.persistence.DepositRepository;
 import ticketing.billing.adapter.persistence.PaymentRepository;
 import ticketing.billing.adapter.provider.PaymentProvider;
 import ticketing.billing.adapter.provider.PaymentProviderRegistry;
+import ticketing.billing.adapter.provider.ProviderException;
 import ticketing.billing.adapter.provider.ProviderPayment;
 import ticketing.billing.config.BillingProperties;
 import ticketing.billing.domain.Deposit;
@@ -101,11 +102,17 @@ public class DepositService {
         Payment payment = Payment.pendingDeposit(
             deposit.getId(), provider.name(), deposit.getAmountCents(), deposit.getCurrencyCode(), request.phone(), now
         );
+        String clientReference = payment.getId().toString();
+        payment.setProviderRef(clientReference, now);
         payments.save(payment);
         try {
             ProviderPayment providerPayment = provider.initiatePayment(
-                payment.getAmountCents(), payment.getCurrencyCode(), payment.getPhone(), properties.getCallbackUrl()
+                payment.getAmountCents(), payment.getCurrencyCode(), payment.getPhone(),
+                properties.getCallbackUrl(), clientReference
             );
+            if (!clientReference.equals(providerPayment.providerRef())) {
+                throw new ProviderException("provider did not echo client reference");
+            }
             payment.setProviderRef(providerPayment.providerRef(), now);
             payments.save(payment);
             handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
