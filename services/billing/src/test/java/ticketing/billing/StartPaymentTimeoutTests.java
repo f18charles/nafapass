@@ -98,22 +98,30 @@ class StartPaymentTimeoutTests {
         when(invoices.findByOrderId(orderId)).thenReturn(Optional.of(invoice));
         when(idempotency.claim(anyString(), anyString(), any(), any())).thenReturn(Optional.empty());
         when(registry.require("fake")).thenReturn(provider);
-        when(provider.initiatePayment(10000, "KES", null, "http://callback"))
-            .thenReturn(new ProviderPayment("ref-failed", "failed", 10000, "KES"));
+        when(provider.initiatePayment(eq(10000L), eq("KES"), isNull(), eq("http://callback"), anyString()))
+            .thenAnswer(invocation -> new ProviderPayment(invocation.getArgument(4), "failed", 10000, "KES"));
         when(payments.save(any(Payment.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         BillingProperties properties = new BillingProperties();
         properties.setCallbackUrl("http://callback");
+        ObjectMapper objectMapper = new ObjectMapper();
+        StartPaymentTransaction transactions = new StartPaymentTransaction(
+            invoices, payments, registry, idempotency, properties, objectMapper
+        );
         StartPayment service = new StartPayment(
-            invoices, payments, registry, idempotency, properties, metrics, new ObjectMapper(), mock(HandleCallback.class)
+            transactions, properties, metrics, mock(HandleCallback.class)
         );
         StartPaymentRequest request = new StartPaymentRequest(orderId, 10000, "KES", "fake", null);
         PaymentResponse response = service.start(request, "key-failed", Instant.now());
 
         assertThat(response.status()).isEqualTo(PaymentStatus.failed.name());
         ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
-        verify(payments, org.mockito.Mockito.times(2)).save(captor.capture());
+        verify(payments, times(2)).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo(PaymentStatus.failed);
-        assertThat(captor.getValue().getProviderRef()).isEqualTo("ref-failed");
+        ArgumentCaptor<String> refCaptor = ArgumentCaptor.forClass(String.class);
+        verify(provider, times(1)).initiatePayment(
+            eq(10000L), eq("KES"), isNull(), eq("http://callback"), refCaptor.capture()
+        );
+        assertThat(captor.getValue().getProviderRef()).isEqualTo(refCaptor.getValue());
     }
 }
