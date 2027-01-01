@@ -33,6 +33,7 @@ public class SecurityConfig {
                     "/api/v1/billing/health/**",
                     "/api/v1/billing/metrics",
                     "/api/v1/billing/callbacks/**",
+                    "/api/v1/billing/payment-providers",
                     "/internal/rpc/**",
                     "/api/v1/billing/invoices/**"
                 ).permitAll()

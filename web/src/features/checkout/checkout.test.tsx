@@ -17,8 +17,17 @@ vi.mock('../../api/client', async () => {
     checkoutOrder: vi.fn(),
     startPayment: vi.fn(),
     getOrder: vi.fn(),
+    getPayment: vi.fn(),
+    listPaymentProviders: vi.fn(),
   };
 });
+
+type PaymentApiMocks = {
+  getPayment: ReturnType<typeof vi.fn>;
+  listPaymentProviders: ReturnType<typeof vi.fn>;
+};
+
+const paymentApi = client as unknown as PaymentApiMocks;
 
 function renderCheckout(ui: React.ReactNode) {
   const queryClient = new QueryClient({
@@ -50,6 +59,14 @@ describe('checkout', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     sessionStorage.clear();
+    paymentApi.listPaymentProviders.mockResolvedValue(['mpesa']);
+    paymentApi.getPayment.mockResolvedValue({
+      id: 'pay-default',
+      status: 'pending',
+      amount_cents: 100000,
+      currency_code: 'KES',
+      created_at: new Date().toISOString(),
+    });
   });
 
   it('double tapping pay sends one payment request', async () => {
@@ -97,6 +114,106 @@ describe('checkout', () => {
     renderCheckout(<PayPage />);
     expect(await screen.findByText('Waiting for payment confirmation…')).toBeInTheDocument();
     expect(screen.queryByText('Ticket choice')).not.toBeInTheDocument();
+  });
+
+  it('shows confirmed payment failure and retries with a new idempotency key while the order is valid', async () => {
+    writeSession('checkout-order', {
+      order: pendingOrder,
+      holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      eventId: 'event-1',
+      eventName: 'Nairobi Live',
+      phone: '0712345678',
+    });
+    const failedPayment = {
+      id: 'pay-failed',
+      status: 'failed' as const,
+      amount_cents: 100000,
+      currency_code: 'KES',
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(client.startPayment)
+      .mockResolvedValueOnce(failedPayment)
+      .mockResolvedValueOnce({ ...failedPayment, id: 'pay-retry', status: 'pending' });
+    renderCheckout(<PayPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Pay KES 1,000/ }));
+
+    expect(await screen.findByText(/Your order is still valid/i)).toBeInTheDocument();
+    const [, firstKey] = vi.mocked(client.startPayment).mock.calls[0];
+    fireEvent.click(screen.getByRole('button', { name: /Pay KES 1,000/ }));
+    await waitFor(() => expect(client.startPayment).toHaveBeenCalledTimes(2));
+    const [, secondKey] = vi.mocked(client.startPayment).mock.calls[1];
+    expect(secondKey).not.toBe(firstKey);
+  });
+
+  it('tells the buyer when a pending payment later fails and allows retry', async () => {
+    writeSession('checkout-order', {
+      order: pendingOrder,
+      holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      eventId: 'event-1',
+      eventName: 'Nairobi Live',
+      phone: '0712345678',
+    });
+    const pendingPayment = {
+      id: 'pay-1',
+      status: 'pending' as const,
+      amount_cents: 100000,
+      currency_code: 'KES',
+      created_at: new Date().toISOString(),
+    };
+    vi.mocked(client.startPayment).mockResolvedValue(pendingPayment);
+    vi.mocked(client.getOrder).mockResolvedValue(pendingOrder);
+    paymentApi.getPayment.mockResolvedValue({ ...pendingPayment, status: 'failed' });
+    renderCheckout(<PayPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Pay KES 1,000/ }));
+
+    expect(await screen.findByText(/Your order is still valid/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Pay KES 1,000/ })).toBeEnabled();
+  });
+
+  it('resends an unknown payment result with the same idempotency key', async () => {
+    writeSession('checkout-order', {
+      order: pendingOrder,
+      holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      eventId: 'event-1',
+      eventName: 'Nairobi Live',
+      phone: '0712345678',
+    });
+    vi.mocked(client.startPayment)
+      .mockRejectedValueOnce(new client.ApiError(500, 'network_error', 'timeout'))
+      .mockResolvedValueOnce({
+        id: 'pay-unknown',
+        status: 'pending',
+        amount_cents: 100000,
+        currency_code: 'KES',
+        created_at: new Date().toISOString(),
+      });
+    vi.mocked(client.getOrder).mockResolvedValue(pendingOrder);
+    renderCheckout(<PayPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Pay KES 1,000/ }));
+
+    expect(await screen.findByText('Payment result unknown')).toBeInTheDocument();
+    const [, firstKey] = vi.mocked(client.startPayment).mock.calls[0];
+    fireEvent.click(screen.getByRole('button', { name: 'Resend payment request' }));
+    await waitFor(() => expect(client.startPayment).toHaveBeenCalledTimes(2));
+    const [, secondKey] = vi.mocked(client.startPayment).mock.calls[1];
+    expect(secondKey).toBe(firstKey);
+  });
+
+  it('hides payment providers that are not configured', async () => {
+    vi.stubEnv('VITE_ENABLE_FAKE_PAYMENT', 'true');
+    paymentApi.listPaymentProviders.mockResolvedValue(['fake']);
+    writeSession('checkout-order', {
+      order: pendingOrder,
+      holdExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+      eventId: 'event-1',
+      eventName: 'Nairobi Live',
+      phone: '0712345678',
+    });
+    renderCheckout(<PayPage />);
+    expect(await screen.findByText('Test payment (fake provider)')).toBeInTheDocument();
+    expect(screen.queryByText('M-Pesa')).not.toBeInTheDocument();
+    expect(screen.queryByText('Card')).not.toBeInTheDocument();
+    vi.unstubAllEnvs();
   });
 
   it('shows wrong code error and keeps the buyer on details', async () => {

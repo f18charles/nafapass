@@ -21,6 +21,7 @@ export function GateScanPage() {
   const [checking, setChecking] = useState(false);
   const [scanSession, setScanSession] = useState(0);
   const lock = useRef(false);
+  const retry = useRef<{ code: string; key: string } | null>(null);
   const { register, handleSubmit, reset, formState: { errors } } = useForm<{ code: string }>({
     defaultValues: { code: '' },
   });
@@ -40,11 +41,14 @@ export function GateScanPage() {
       if (!code || lock.current) return;
       lock.current = true;
       setChecking(true);
+      const idempotencyKey =
+        retry.current?.code === code ? retry.current.key : newIdempotencyKey();
       try {
         const response = await checkInTicket(
           { code, event_id: eventId },
-          newIdempotencyKey(),
+          idempotencyKey,
         );
+        retry.current = null;
         if (response.status === 'admitted') {
           setResult({ variant: 'admitted' });
           void queryClient.invalidateQueries({ queryKey: ['gate-dashboard', eventId] });
@@ -63,19 +67,23 @@ export function GateScanPage() {
       } catch (error) {
         if (error instanceof ApiError) {
           if (error.status === 429) {
+            retry.current = null;
             setResult({
               variant: 'not_valid',
               detail: 'Too many wrong attempts. Wait before trying again.',
             });
           } else if (error.status === 403) {
+            retry.current = null;
             setResult({
               variant: 'not_valid',
               detail: 'Your account is not assigned to this event.',
             });
           } else {
+            retry.current = { code, key: idempotencyKey };
             setResult({ variant: 'could_not_check' });
           }
         } else {
+          retry.current = { code, key: idempotencyKey };
           setResult({ variant: 'could_not_check' });
         }
       } finally {

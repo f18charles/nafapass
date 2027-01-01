@@ -22,7 +22,9 @@ The service listens on `BILLING_HTTP_PORT` (default `8083`) and exposes:
 - `GET /health/ready` and `/api/v1/billing/health/ready` (checks PostgreSQL and RabbitMQ)
 - `GET /metrics` and `/api/v1/billing/metrics`
 - `GET /api/v1/billing/invoices/{invoice_id}` (signed link token or admin session)
+- `GET /api/v1/billing/payment-providers` (configured providers only)
 - `POST /api/v1/billing/payments` (bearer token required)
+- `GET /api/v1/billing/payments/{payment_id}` (bearer token required)
 - `POST /api/v1/billing/callbacks/{provider}` (provider signature verification)
 - Admin-only `POST /api/v1/billing/refunds` and `GET /api/v1/billing/refunds/admin`
 - Session-authenticated `POST /api/v1/billing/deposits` and
@@ -41,6 +43,8 @@ M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
 - Provider timeouts leave payments `pending` with a client-generated provider reference so
   reconciliation can query them; callbacks are verified, stored once, and early callbacks are
   matched after payment persistence.
+- Confirmed failures mark the payment `failed` and remain queryable; the invoice stays open
+  so a buyer can retry while the order is valid. Unconfigured providers are hidden and rejected.
 - Consumer failures retry with exponential backoff up to `BILLING_CONSUMER_MAX_ATTEMPTS`
   (default 5) and then move to `RABBITMQ_DLQ_QUEUE` (default `.billing.dlq`).
 - Deposit state maps to `cleared=true` only for `held` without open organiser shortfall.

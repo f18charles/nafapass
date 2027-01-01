@@ -39,6 +39,7 @@ public class StartPayment {
         }
         Payment payment = prepared.payment();
         PaymentProvider provider = prepared.provider();
+        boolean failed = false;
         try {
             ProviderPayment providerPayment = provider.initiatePayment(
                 payment.getAmountCents(),
@@ -50,11 +51,17 @@ public class StartPayment {
             if (!payment.getProviderRef().equals(providerPayment.providerRef())) {
                 throw new ProviderException("provider did not echo client reference");
             }
-            handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
+            if ("failed".equalsIgnoreCase(providerPayment.status())) {
+                failed = true;
+            } else {
+                handleCallback.matchEarlyCallbacks(payment.getProvider(), payment.getProviderRef(), now);
+            }
         } catch (RuntimeException e) {
             log.warn("provider initiation did not complete; keeping payment pending payment_id={}", payment.getId());
         }
-        PaymentResponse response = transactions.complete(payment, idempotencyKey);
+        PaymentResponse response = failed
+            ? transactions.completeFailed(payment, idempotencyKey, now)
+            : transactions.complete(payment, idempotencyKey);
         metrics.incrementDomain("payment", "initiated");
         return response;
     }

@@ -18,7 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
         "billing.outbox-poll-ms=3600000",
         "billing.consumer-enabled=false",
         "billing.reconcile-delay=3600000",
-        "billing.auth-disabled=true"
+        "billing.auth-disabled=true",
+        "billing.fake-provider-webhook-secret=test-secret"
     }
 )
 class BillingScaffoldTests {
@@ -67,6 +68,32 @@ class BillingScaffoldTests {
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(response.body()).contains("\"code\":\"billing.not_found\"");
         assertThat(response.body()).contains("\"request_id\":");
+    }
+
+    @Test
+    void configuredProvidersAreListedAndUnconfiguredProviderIsRejected() throws Exception {
+        HttpResponse<String> providers = get("/api/v1/billing/payment-providers", null);
+        assertThat(providers.statusCode()).isEqualTo(200);
+        assertThat(providers.body()).contains("\"fake\"").doesNotContain("\"mpesa\"").doesNotContain("\"card\"");
+
+        String body = """
+            {
+              "order_id": "11111111-1111-4111-8111-111111111111",
+              "amount_cents": 10000,
+              "currency_code": "KES",
+              "provider": "mpesa"
+            }
+            """;
+        HttpResponse<String> payment = client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/billing/payments"))
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", "provider-check-key")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertThat(payment.statusCode()).isEqualTo(400);
+        assertThat(payment.body()).contains("\"code\":\"billing.provider_not_configured\"");
     }
 
     private HttpResponse<String> get(String path, String requestId) throws Exception {

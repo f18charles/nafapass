@@ -27,6 +27,7 @@ export type SignInResponse = IdentityComponents['schemas']['SignInResponse'];
 export type GuestTokenResponse = IdentityComponents['schemas']['GuestTokenResponse'];
 
 export type Payment = BillingComponents['schemas']['Payment'];
+export type PaymentProvider = 'mpesa' | 'card' | 'fake';
 export type Deposit = BillingComponents['schemas']['Deposit'];
 export type Payout = BillingComponents['schemas']['Payout'];
 export type Refund = BillingComponents['schemas']['Refund'];

@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/payment-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configured payment providers available to buyers. */
+        get: operations["listPaymentProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/payments": {
         parameters: {
             query?: never;
@@ -35,6 +52,23 @@ export interface paths {
         put?: never;
         /** Request money from the payment provider. Requires Idempotency-Key and a bearer token. */
         post: operations["startPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payments/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current status of an initiated payment. */
+        get: operations["getPayment"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -212,6 +246,9 @@ export interface components {
             /** @description For M-Pesa. */
             phone?: string;
         };
+        PaymentProvidersResponse: {
+            items: ("mpesa" | "card" | "fake")[];
+        };
         Payment: {
             /** Format: uuid */
             id?: string;
@@ -354,6 +391,28 @@ export interface operations {
             };
         };
     };
+    listPaymentProviders: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Configured provider names. Providers that are not configured are omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvidersResponse"];
+                };
+            };
+        };
+    };
     startPayment: {
         parameters: {
             query?: never;
@@ -371,7 +430,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Payment pending; provider callback will follow. */
+            /** @description Payment accepted; status is pending or failed. A failed payment may be retried while the order is valid. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -380,7 +439,7 @@ export interface operations {
                     "application/json": components["schemas"]["Payment"];
                 };
             };
-            /** @description Amount below minimum paid price (ADR 015) or currency invalid. */
+            /** @description Amount below minimum paid price (ADR 015), currency invalid, or provider not configured. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -400,6 +459,48 @@ export interface operations {
             };
             /** @description Invoice already settled or idempotency key mismatch. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPayment: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Payment status; failed means the provider confirmed failure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payment"];
+                };
+            };
+            /** @description Missing or invalid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Payment not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

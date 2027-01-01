@@ -116,6 +116,30 @@ class CallbackReconciliationIntegrationTests {
     }
 
     @Test
+    void failedCallbackIsReportedByPaymentStatusAndAllowsSafeRetry() throws Exception {
+        UUID orderId = createAndPayInvoice();
+        String providerRef = startFakePayment(orderId, "key-fail");
+        UUID paymentId = payments.findByProviderRef(providerRef).orElseThrow().getId();
+        String body = callbackBody(providerRef, "failed", 10000);
+
+        assertThat(postCallback(body, sign(body, FakeProvider.SECRET)).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> status = client.send(
+            HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/billing/payments/" + paymentId))
+                .GET()
+                .build(),
+            HttpResponse.BodyHandlers.ofString()
+        );
+        assertThat(status.statusCode()).isEqualTo(200);
+        assertThat(objectMapper.readTree(status.body()).path("status").asText()).isEqualTo("failed");
+        assertThat(invoices.findByOrderId(orderId).orElseThrow().getStatus().name()).isEqualTo("open");
+
+        String retryRef = startFakePayment(orderId, "key-retry");
+        assertThat(retryRef).isNotBlank().isNotEqualTo(providerRef);
+        assertThat(payments.findByOrderId(orderId)).hasSize(2);
+    }
+
+    @Test
     void forgedAndWrongAmountCallbacksNeverMarkPaid() throws Exception {
         UUID orderId = createAndPayInvoice();
         var invoice = invoices.findByOrderId(orderId).orElseThrow();

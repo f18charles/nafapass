@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../../api/client';
 import { EventManagePage } from './EventManagePage';
+import { MoneyPage } from './MoneyPage';
 import { OrganisePage } from './OrganisePage';
 import { StaffPage } from './StaffPage';
 
@@ -21,6 +22,9 @@ vi.mock('../../api/client', async () => {
     listEventStaff: vi.fn(),
     assignStaff: vi.fn(),
     removeStaff: vi.fn(),
+    getEventMoney: vi.fn(),
+    listPaymentProviders: vi.fn(),
+    payDeposit: vi.fn(),
   };
 });
 
@@ -33,6 +37,7 @@ function renderOrganise(ui: ReactNode, path: string) {
           <Route path="/organise" element={ui} />
           <Route path="/organise/events/:id" element={ui} />
           <Route path="/organise/events/:id/staff" element={ui} />
+          <Route path="/organise/events/:id/money" element={ui} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -95,6 +100,27 @@ describe('organiser screens', () => {
     const buttons = screen.getAllByRole('button', { name: 'Cancel event' });
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(client.cancelEvent).toHaveBeenCalledWith('event-1'));
+  });
+
+  it('hides unconfigured payment providers on the deposit form', async () => {
+    vi.stubEnv('VITE_ENABLE_FAKE_PAYMENT', 'true');
+    vi.mocked(client.listPaymentProviders).mockResolvedValue(['fake']);
+    vi.mocked(client.getEventMoney).mockResolvedValue({
+      event_id: 'event-1',
+      org_id: '55555555-5555-4555-8555-555555555555',
+      currency_code: 'KES',
+      gross_cents: 0,
+      refunds_cents: 0,
+      fees_cents: 0,
+      estimated_payout_cents: 0,
+      deposit: null,
+      payout: null,
+    });
+    renderOrganise(<MoneyPage />, '/organise/events/event-1/money');
+    expect(await screen.findByText('Test payment (fake provider)')).toBeInTheDocument();
+    expect(screen.queryByText('M-Pesa')).not.toBeInTheDocument();
+    expect(screen.queryByText('Card')).not.toBeInTheDocument();
+    vi.unstubAllEnvs();
   });
 
   it('removes an assigned staff member', async () => {

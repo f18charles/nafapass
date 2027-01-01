@@ -97,4 +97,11 @@ public class StartPaymentTransaction {
         idempotency.store(idempotencyKey, 202, response);
         return response;
     }
+
+    @Transactional
+    public PaymentResponse completeFailed(Payment payment, String idempotencyKey, Instant now) {
+        payment.markFailed(now);
+        payments.save(payment);
+        return complete(payment, idempotencyKey);
+    }
 }

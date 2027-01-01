@@ -8,6 +8,9 @@ public class MpesaPaymentProvider implements PaymentProvider {
     public String name() { return "mpesa"; }
 
     @Override
+    public boolean configured() { return false; }
+
+    @Override
     public ProviderPayment initiatePayment(
         long amountCents, String currencyCode, String phone, String callbackUrl, String clientReference
     ) {

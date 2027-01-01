@@ -114,6 +114,7 @@ function createMockState() {
     ],
   };
   const orders = new Map<string, Order & { _pollCount?: number; _paymentStarted?: boolean }>();
+  const payments = new Map<string, Payment>();
   const holds = new Map<string, { expires_at: string; event_id: string; items: any }>();
   const tickets = new Map<string, OrderTickets>();
   const staff: Record<string, string[]> = { [eventId]: [] };
@@ -169,6 +170,7 @@ function createMockState() {
     soldOutTypeId,
     ticketTypes,
     orders,
+    payments,
     holds,
     tickets,
     staff,
@@ -537,6 +539,9 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   }
 
   // Billing
+  if (method === 'GET' && path === '/api/v1/billing/payment-providers') {
+    return { status: 200, body: { items: ['mpesa', 'card', 'fake'] } };
+  }
   if (method === 'POST' && path === '/api/v1/billing/payments') {
     if (!authed) fail(401, 'billing.unauthenticated', 'missing bearer token');
     const order = state.orders.get(body.order_id);
@@ -549,7 +554,15 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
       currency_code: body.currency_code,
       created_at: nowIso(),
     };
+    state.payments.set(payment.id!, payment);
     return { status: 202, body: payment };
+  }
+  m = match(path, /^\/api\/v1\/billing\/payments\/([^/]+)$/);
+  if (m && method === 'GET') {
+    if (!authed) fail(401, 'billing.unauthenticated', 'missing bearer token');
+    const payment = state.payments.get(m[1]);
+    if (!payment) fail(404, 'billing.payment_not_found', 'payment not found');
+    return { status: 200, body: payment };
   }
   if (method === 'GET' && path === '/api/v1/billing/refunds/admin') {
     if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
