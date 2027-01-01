@@ -567,6 +567,14 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
     state.refunds.push(refund);
     return { status: 201, body: refund };
   }
+  m = match(path, /^\/api\/v1\/billing\/refunds\/([^/]+)\/retry$/);
+  if (m && method === 'POST') {
+    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    const refund = state.refunds.find((r) => r.id === m![1]);
+    if (!refund) fail(404, 'billing.refund_not_found', 'refund not found');
+    refund!.status = 'pending';
+    return { status: 200, body: refund };
+  }
   if (method === 'GET' && path === '/api/v1/billing/payouts') {
     if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
     return { status: 200, body: state.payouts };

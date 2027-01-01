@@ -48,6 +48,21 @@ const MoneyPage = lazy(() =>
     default: module.MoneyPage,
   })),
 );
+const AdminOrganisersPage = lazy(() =>
+  import('../features/admin/AdminOrganisersPage').then((module) => ({
+    default: module.AdminOrganisersPage,
+  })),
+);
+const AdminRefundsPage = lazy(() =>
+  import('../features/admin/AdminRefundsPage').then((module) => ({
+    default: module.AdminRefundsPage,
+  })),
+);
+const AdminPayoutsPage = lazy(() =>
+  import('../features/admin/AdminPayoutsPage').then((module) => ({
+    default: module.AdminPayoutsPage,
+  })),
+);
 
 function Public({ children }: { children: ReactNode }) {
   return <PublicLayout>{children}</PublicLayout>;
@@ -194,7 +209,7 @@ export function AppRouter() {
           path="/admin/organisers"
           element={
             <Role title="Admin">
-              <ComingSoon title="Organiser approvals" />
+              <AdminOrganisersPage />
             </Role>
           }
         />
@@ -202,7 +217,7 @@ export function AppRouter() {
           path="/admin/refunds"
           element={
             <Role title="Admin">
-              <ComingSoon title="Refunds" />
+              <AdminRefundsPage />
             </Role>
           }
         />
@@ -210,7 +225,7 @@ export function AppRouter() {
           path="/admin/payouts"
           element={
             <Role title="Admin">
-              <ComingSoon title="Payouts" />
+              <AdminPayoutsPage />
             </Role>
           }
         />

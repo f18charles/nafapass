@@ -390,6 +390,13 @@ export const adminCreateRefund = (
     token: tokenOption('session'),
   });
 
+export const adminRetryRefund = (refundId: string, idempotencyKey: string) =>
+  request<Refund>(`/api/v1/billing/refunds/${refundId}/retry`, {
+    method: 'POST',
+    idempotencyKey,
+    token: tokenOption('session'),
+  });
+
 export const listPayouts = (eventId?: string) =>
   request<Payout[]>('/api/v1/billing/payouts', {
     query: { event_id: eventId },

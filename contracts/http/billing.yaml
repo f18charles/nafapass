@@ -211,6 +211,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /refunds/{refund_id}/retry:
+    post:
+      summary: Admin retry of a failed or needs_admin refund.
+      operationId: retryRefund
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Refund retry attempted; current refund state returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '403':
+          description: Caller is not an admin.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Refund not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /deposits:
     post:
       summary: Pay the organiser deposit before publishing a paid event (ADR 010, 015, 017).

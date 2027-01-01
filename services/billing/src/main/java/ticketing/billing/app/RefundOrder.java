@@ -151,6 +151,18 @@ public class RefundOrder {
     }
 
     @Transactional
+    public Refund retryAdmin(UUID refundId, String requestId, Instant now) {
+        Refund refund = refunds.findById(refundId)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "billing.refund_not_found", "refund not found"));
+        if (refund.getStatus() == RefundStatus.completed) {
+            return refund;
+        }
+        refund.markPendingRetry(now);
+        refunds.save(refund);
+        return attempt(refund, requestId, now);
+    }
+
+    @Transactional
     public Refund attempt(Refund refund, String requestId, Instant now) {
         if (refund.getStatus() == RefundStatus.completed || refund.getStatus() == RefundStatus.needs_admin) {
             return refund;
