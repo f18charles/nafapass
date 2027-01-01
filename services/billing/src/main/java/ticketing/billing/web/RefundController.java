@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -45,6 +46,19 @@ public class RefundController {
         }
         RefundResponse response = refundOrder.requestRefund(request, idempotencyKey, requestId, Instant.now());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/{refund_id}/retry")
+    public RefundResponse retry(
+        @AuthenticationPrincipal AuthPrincipal principal,
+        @RequestHeader("Idempotency-Key") String idempotencyKey,
+        @RequestHeader(value = "X-Request-Id", required = false) String requestId,
+        @PathVariable("refund_id") java.util.UUID refundId
+    ) {
+        if (principal == null || !principal.isAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "billing.forbidden", "admin role required");
+        }
+        return RefundResponse.from(refundOrder.retryAdmin(refundId, requestId, Instant.now()));
     }
 
     @GetMapping("/admin")
