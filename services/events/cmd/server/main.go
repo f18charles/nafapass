@@ -48,10 +48,11 @@ func main() {
 	defer rabbit.Close()
 
 	service := &app.Service{
-		Repo:     postgres.NewRepository(pool),
-		Identity: clients.NewIdentity(cfg.IdentityRPCURL),
-		Billing:  clients.NewBilling(cfg.BillingRPCURL),
-		Capacity: clients.NewBooking(cfg.BookingRPCURL),
+		Repo:      postgres.NewRepository(pool),
+		Identity:  clients.NewIdentity(cfg.IdentityRPCURL),
+		Billing:   clients.NewBilling(cfg.BillingRPCURL),
+		Capacity:  clients.NewBooking(cfg.BookingRPCURL),
+		Ticketing: clients.NewTicketing(cfg.TicketingRPCURL),
 	}
 	auth := httpapi.NewAuthVerifier(cfg)
 	router := httpapi.NewRouter(httpapi.Deps{

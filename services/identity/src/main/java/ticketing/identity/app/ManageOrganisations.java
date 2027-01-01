@@ -57,6 +57,24 @@ public class ManageOrganisations {
         return organisations.findActiveForUser(principal.userId());
     }
 
+    @Transactional(readOnly = true)
+    public List<Organisation> listOrganisersByStatus(AuthPrincipal principal, String rawStatus) {
+        requireSession(principal);
+        User caller = users.findById(principal.userId())
+            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "identity.unauthenticated", "authentication required"));
+        if (!caller.isAdmin()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "identity.forbidden", "admin role required");
+        }
+        String statusValue = rawStatus == null || rawStatus.isBlank() ? "pending" : rawStatus;
+        OrganisationStatus status;
+        try {
+            status = OrganisationStatus.valueOf(statusValue);
+        } catch (Exception e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "identity.invalid_request", "invalid status");
+        }
+        return organisations.findByStatusOrderByCreatedAtAsc(status);
+    }
+
     @Transactional
     public void decideOrganiser(AuthPrincipal principal, String rawOrgId, String decision) {
         requireSession(principal);

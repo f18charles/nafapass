@@ -27,4 +27,21 @@ type CapacityResponse struct {
 
 type CapacityClient interface {
 	CheckCapacity(ctx context.Context, request CapacityRequest) (CapacityResponse, error)
+	EventSales(ctx context.Context, eventID, requestID string) (EventSalesResponse, error)
+}
+
+type EventSalesResponse struct {
+	TicketsSold  int64 `json:"tickets_sold"`
+	GrossCents   int64 `json:"gross_cents"`
+	RefundsCents int64 `json:"refunds_cents"`
+	FeesCents    int64 `json:"fees_cents"`
+}
+
+type TicketingClient interface {
+	EventCheckins(ctx context.Context, eventID, requestID string) (EventCheckinsResponse, error)
+}
+
+type EventCheckinsResponse struct {
+	AdmittedCount int64 `json:"admitted_count"`
+	DeniedCount   int64 `json:"denied_count"`
 }

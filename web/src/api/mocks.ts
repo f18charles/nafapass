@@ -250,6 +250,7 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
       body: {
         event_id: event.id,
         capacity,
+        expected_gross_cents: capacity * (types[0]?.price_cents || 0),
         tickets_sold: sold,
         gross_cents: sold * (types[0]?.price_cents || 0),
         refunds_cents: 0,

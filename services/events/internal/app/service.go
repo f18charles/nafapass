@@ -8,10 +8,11 @@ import (
 )
 
 type Service struct {
-	Repo     *postgres.Repository
-	Identity IdentityClient
-	Billing  BillingClient
-	Capacity CapacityClient
+	Repo      *postgres.Repository
+	Identity  IdentityClient
+	Billing   BillingClient
+	Capacity  CapacityClient
+	Ticketing TicketingClient
 }
 
 func mapDomainError(err error) error {

@@ -79,6 +79,24 @@ func (r *Repository) GetEvent(ctx context.Context, id string) (domain.Event, err
 	return scanEvent(row)
 }
 
+func (r *Repository) ListEventsForOrg(ctx context.Context, orgID string) ([]domain.Event, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+eventColumns+" FROM events WHERE org_id = $1::uuid ORDER BY starts_at DESC, id ASC", orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var events []domain.Event
+	for rows.Next() {
+		event, err := scanEvent(rows)
+		if err != nil {
+			return nil, err
+		}
+		events = append(events, event)
+	}
+	return events, rows.Err()
+}
+
 func (r *Repository) ListPublishedEvents(ctx context.Context) ([]domain.Event, error) {
 	rows, err := r.pool.Query(ctx,
 		"SELECT "+eventColumns+" FROM events WHERE status = 'published' ORDER BY starts_at ASC, id ASC")
@@ -335,6 +353,34 @@ func (r *Repository) AssignStaff(ctx context.Context, eventID, orgID, userID, as
 		INSERT INTO event_staff (event_id, user_id, assigned_by)
 		VALUES ($1::uuid, $2::uuid, $3::uuid)
 		ON CONFLICT (event_id, user_id) DO NOTHING`, eventID, userID, assignedBy)
+	if err != nil {
+		return domain.Event{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		if err := tx.Commit(ctx); err != nil {
+			return domain.Event{}, err
+		}
+		return r.GetEvent(ctx, eventID)
+	}
+	event, err := bumpEvent(ctx, tx, eventID, orgID, expectedVersion, outbox)
+	if err != nil {
+		return domain.Event{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.Event{}, err
+	}
+	return event, nil
+}
+
+func (r *Repository) RemoveStaff(ctx context.Context, eventID, orgID, userID string,
+	expectedVersion int64, outbox *OutboxMessage) (domain.Event, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return domain.Event{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx,
+		"DELETE FROM event_staff WHERE event_id = $1::uuid AND user_id = $2::uuid", eventID, userID)
 	if err != nil {
 		return domain.Event{}, err
 	}

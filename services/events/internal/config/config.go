@@ -15,6 +15,7 @@ type Config struct {
 	IdentityRPCURL    string
 	BookingRPCURL     string
 	BillingRPCURL     string
+	TicketingRPCURL   string
 	OutboxPollMS      int
 	CompletionPollMS  int
 	AuthDisabled      bool
@@ -34,6 +35,7 @@ func FromEnv() (Config, error) {
 		IdentityRPCURL:    envOr("IDENTITY_RPC_URL", "http://localhost:8082"),
 		BookingRPCURL:     envOr("BOOKING_RPC_URL", "http://localhost:8081"),
 		BillingRPCURL:     envOr("BILLING_RPC_URL", "http://localhost:8083"),
+		TicketingRPCURL:   envOr("TICKETING_RPC_URL", "http://localhost:8085"),
 		AuthJWKSURL:       strings.TrimSpace(os.Getenv("AUTH_JWKS_URL")),
 		AuthJWTHMACSecret: strings.TrimSpace(os.Getenv("AUTH_JWT_HMAC_SECRET")),
 		AuthIssuer:        strings.TrimSpace(os.Getenv("AUTH_ISSUER")),

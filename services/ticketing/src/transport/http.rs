@@ -35,6 +35,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/v1/ticketing/gates/events", get(gate_events_handler))
         .route(
+            "/internal/rpc/event-checkins",
+            post(event_checkins_rpc_handler),
+        )
+        .route(
             "/api/v1/ticketing/tickets/{ticket_id}",
             get(get_ticket_handler),
         )
@@ -104,6 +108,60 @@ fn request_hash(event_id: Uuid, code: &str) -> Vec<u8> {
     hasher.update(b":");
     hasher.update(normalized.as_bytes());
     hasher.finalize().to_vec()
+}
+
+#[derive(Debug, Deserialize)]
+struct EventCheckinsRequest {
+    event_id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    request_id: String,
+}
+
+async fn event_checkins_rpc_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    body: Bytes,
+) -> Response {
+    let request: EventCheckinsRequest = match serde_json::from_slice(&body) {
+        Ok(request) => request,
+        Err(error) => {
+            let error =
+                AppError::with_code("ticketing.invalid_request").validation(error.to_string());
+            return error_response(error, &request_id.0);
+        }
+    };
+    let event_id = match Uuid::parse_str(&request.event_id) {
+        Ok(id) => id,
+        Err(_) => {
+            let error =
+                AppError::with_code("ticketing.invalid_request").validation("invalid event_id");
+            return error_response(error, &request_id.0);
+        }
+    };
+    let admitted_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM tickets WHERE event_id = $1 AND status = 'used'",
+    )
+    .bind(event_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(0);
+    let denied_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::bigint FROM check_ins \
+         WHERE event_id = $1 AND result IN ('already_used', 'invalid', 'void')",
+    )
+    .bind(event_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(0);
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "admitted_count": admitted_count,
+            "denied_count": denied_count,
+        })),
+    )
+        .into_response()
 }
 
 #[derive(Debug, Deserialize)]

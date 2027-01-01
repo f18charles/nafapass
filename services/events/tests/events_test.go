@@ -81,6 +81,19 @@ func (f *fakeCapacity) CheckCapacity(_ context.Context, request app.CapacityRequ
 	return f.response, f.err
 }
 
+func (f *fakeCapacity) EventSales(_ context.Context, _ string, _ string) (app.EventSalesResponse, error) {
+	if f.err != nil {
+		return app.EventSalesResponse{}, f.err
+	}
+	return app.EventSalesResponse{}, nil
+}
+
+type fakeTicketing struct{}
+
+func (f *fakeTicketing) EventCheckins(_ context.Context, _ string, _ string) (app.EventCheckinsResponse, error) {
+	return app.EventCheckinsResponse{}, nil
+}
+
 type testEnv struct {
 	t        *testing.T
 	ctx      context.Context
@@ -112,7 +125,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	identity := &fakeIdentity{approved: true, verified: map[string]bool{staffUser: true}}
 	billing := &fakeBilling{cleared: true}
 	capacity := &fakeCapacity{response: app.CapacityResponse{Allowed: true, Message: "capacity updated"}}
-	service := &app.Service{Repo: repo, Identity: identity, Billing: billing, Capacity: capacity}
+	service := &app.Service{Repo: repo, Identity: identity, Billing: billing, Capacity: capacity, Ticketing: &fakeTicketing{}}
 	cfg := config.Config{
 		AuthJWTHMACSecret: testSecret,
 		DevOrgID:          orgA,

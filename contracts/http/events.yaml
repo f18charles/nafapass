@@ -585,7 +585,7 @@ components:
           format: uuid
     OrganiserStats:
       type: object
-      required: [event_id, capacity, tickets_sold, gross_cents, refunds_cents, fees_cents, admitted_count, denied_count]
+      required: [event_id, capacity, tickets_sold, gross_cents, refunds_cents, fees_cents, admitted_count, denied_count, expected_gross_cents]
       properties:
         event_id:
           type: string
@@ -593,6 +593,10 @@ components:
         capacity:
           type: integer
           minimum: 0
+        expected_gross_cents:
+          type: integer
+          minimum: 0
+          description: Expected gross at capacity (sum of ticket type capacity times price).
         tickets_sold:
           type: integer
           minimum: 0

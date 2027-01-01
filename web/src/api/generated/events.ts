@@ -247,6 +247,8 @@ export interface components {
             /** Format: uuid */
             event_id: string;
             capacity: number;
+            /** @description Expected gross at capacity (sum of ticket type capacity times price). */
+            expected_gross_cents: number;
             tickets_sold: number;
             gross_cents: number;
             refunds_cents: number;
