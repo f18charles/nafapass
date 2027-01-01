@@ -241,7 +241,9 @@ class RefundsDepositsPayoutsIntegrationTests {
         UUID orderId = UUID.randomUUID();
         var invoice = createInvoice.handleOrderCreated(orderId, eventId, 10000, "KES", false, null, Instant.now());
         String ref = "late-" + UUID.randomUUID();
-        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, "fake", 10000, "KES", null, Instant.now());
+        Payment payment = Payment.pendingInvoice(
+            invoice.getId(), orderId, "fake", 10000, "KES", null, "session", "test-owner", Instant.now()
+        );
         payment.setProviderRef(ref, Instant.now());
         payments.save(payment);
         assertThat(cancelEventFunds.handleEventCancelled(eventId, "cancelled", null, Instant.now())).isTrue();
@@ -403,7 +405,9 @@ class RefundsDepositsPayoutsIntegrationTests {
     private UUID succeededOrder(UUID eventId, String provider) {
         UUID orderId = UUID.randomUUID();
         var invoice = createInvoice.handleOrderCreated(orderId, eventId, 10000, "KES", false, null, Instant.now());
-        Payment payment = Payment.pendingInvoice(invoice.getId(), orderId, provider, 10000, "KES", null, Instant.now());
+        Payment payment = Payment.pendingInvoice(
+            invoice.getId(), orderId, provider, 10000, "KES", null, "session", "test-owner", Instant.now()
+        );
         payment.setProviderRef("ref-" + UUID.randomUUID(), Instant.now());
         payment.markSucceeded(Instant.now());
         payments.save(payment);

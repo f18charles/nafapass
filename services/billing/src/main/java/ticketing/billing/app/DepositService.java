@@ -53,8 +53,10 @@ public class DepositService {
         return requiredDeposit(properties, expectedGrossCents);
     }
 
-    public DepositResponse pay(PayDepositRequest request, String idempotencyKey, Instant now) {
-        DepositTransaction.Prepared prepared = transactions.prepare(request, idempotencyKey, now);
+    public DepositResponse pay(
+        PayDepositRequest request, String idempotencyKey, Instant now, AuthPrincipal principal
+    ) {
+        DepositTransaction.Prepared prepared = transactions.prepare(request, idempotencyKey, now, principal);
         if (prepared.cached() != null) {
             return prepared.cached();
         }

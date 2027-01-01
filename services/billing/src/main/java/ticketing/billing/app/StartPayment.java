@@ -32,8 +32,10 @@ public class StartPayment {
         this.handleCallback = handleCallback;
     }
 
-    public PaymentResponse start(StartPaymentRequest request, String idempotencyKey, Instant now) {
-        StartPaymentTransaction.Prepared prepared = transactions.prepare(request, idempotencyKey, now);
+    public PaymentResponse start(
+        StartPaymentRequest request, String idempotencyKey, Instant now, AuthPrincipal principal
+    ) {
+        StartPaymentTransaction.Prepared prepared = transactions.prepare(request, idempotencyKey, now, principal);
         if (prepared.cached() != null) {
             return prepared.cached();
         }

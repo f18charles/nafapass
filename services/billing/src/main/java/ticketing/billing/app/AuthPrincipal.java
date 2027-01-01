@@ -10,4 +10,12 @@ public record AuthPrincipal(String subject, String kind, UUID userId, boolean ad
     public boolean isAdmin() {
         return isSession() && admin;
     }
+
+    public String ownerKind() {
+        return kind;
+    }
+
+    public String ownerSubject() {
+        return isSession() ? userId.toString() : subject;
+    }
 }

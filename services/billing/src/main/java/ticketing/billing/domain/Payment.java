@@ -42,6 +42,12 @@ public class Payment {
 
     private String phone;
 
+    @Column(name = "owner_subject")
+    private String ownerSubject;
+
+    @Column(name = "owner_kind")
+    private String ownerKind;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PaymentStatus status;
@@ -58,7 +64,8 @@ public class Payment {
     protected Payment() {}
 
     public static Payment pendingInvoice(
-        UUID invoiceId, UUID orderId, String provider, long amountCents, String currencyCode, String phone, Instant now
+        UUID invoiceId, UUID orderId, String provider, long amountCents, String currencyCode, String phone,
+        String ownerKind, String ownerSubject, Instant now
     ) {
         Payment p = new Payment();
         p.id = UUID.randomUUID();
@@ -69,6 +76,8 @@ public class Payment {
         p.amountCents = amountCents;
         p.currencyCode = currencyCode;
         p.phone = phone;
+        p.ownerKind = ownerKind;
+        p.ownerSubject = ownerSubject;
         p.status = PaymentStatus.pending;
         p.createdAt = now;
         p.updatedAt = now;
@@ -76,7 +85,8 @@ public class Payment {
     }
 
     public static Payment pendingDeposit(
-        UUID depositId, String provider, long amountCents, String currencyCode, String phone, Instant now
+        UUID depositId, String provider, long amountCents, String currencyCode, String phone,
+        String ownerKind, String ownerSubject, Instant now
     ) {
         Payment p = new Payment();
         p.id = UUID.randomUUID();
@@ -86,6 +96,8 @@ public class Payment {
         p.amountCents = amountCents;
         p.currencyCode = currencyCode;
         p.phone = phone;
+        p.ownerKind = ownerKind;
+        p.ownerSubject = ownerSubject;
         p.status = PaymentStatus.pending;
         p.createdAt = now;
         p.updatedAt = now;
@@ -102,6 +114,8 @@ public class Payment {
     public long getAmountCents() { return amountCents; }
     public String getCurrencyCode() { return currencyCode; }
     public String getPhone() { return phone; }
+    public String getOwnerSubject() { return ownerSubject; }
+    public String getOwnerKind() { return ownerKind; }
     public PaymentStatus getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

@@ -34,7 +34,8 @@ public class DepositController {
         @Valid @RequestBody PayDepositRequest request
     ) {
         requireSession(principal);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(deposits.pay(request, idempotencyKey, Instant.now()));
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+            .body(deposits.pay(request, idempotencyKey, Instant.now(), principal));
     }
 
     @GetMapping
