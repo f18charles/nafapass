@@ -67,13 +67,32 @@ The developer machine target is 8 GB RAM. Run only the services and infrastructu
 
 ## Quick start
 
-Start the local infrastructure needed by the services:
+### Full stack with Makefile
+
+Run the complete stack from local images for user testing:
+
+```bash
+make build   # build local NafaPass images tagged latest
+make up      # check images first, then start full stack
+make status  # show container state, health, and ports
+make logs    # follow all logs
+make logs SERVICE=booking
+make restart SERVICE=booking
+make down    # stop and remove all containers, including database, Redis, RabbitMQ
+make reset   # also remove volumes
+```
+
+`make up` checks every image referenced by the stack first. If any image is missing, it lists them and exits without starting containers. Published images can be refreshed with `make pull`; fake payment provider is built locally with `make build`.
+
+Web runs at `http://localhost:3000` and the API gateway at `http://localhost:8080`. See [`infra/README.md`](infra/README.md) for all commands and ports.
+
+Infrastructure-only start:
 
 ```bash
 docker compose -f infra/compose.yaml up -d postgres redis rabbitmq
 ```
 
-The Compose stack also defines an nginx gateway on `http://localhost:8080` and a fake payment provider under the `tools` profile on port `8091`. Local services bind to:
+Local host-run services bind to:
 
 | Service | Port |
 |---|---|
