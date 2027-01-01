@@ -65,7 +65,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current status of an initiated payment. */
+        /**
+         * Current status of an initiated payment.
+         * @description Requires a bearer token. Only the payment owner or a platform admin may read the payment. Any other authenticated caller receives 403.
+         */
         get: operations["getPayment"];
         put?: never;
         post?: never;
@@ -492,6 +495,15 @@ export interface operations {
             };
             /** @description Missing or invalid bearer token. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Caller is authenticated but is not the payment owner or an admin. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
