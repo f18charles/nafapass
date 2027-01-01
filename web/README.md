@@ -24,6 +24,29 @@ npm test
 npm run build
 ```
 
+## Container image
+
+Build the standalone web image from `web/`:
+
+```bash
+docker build -t nafapass-web .
+```
+
+The final image serves only the built static files through nginx (non-root) on port
+`8080`, with SPA fallback and an `/api/` proxy. `API_UPSTREAM` defaults to the compose
+service name `http://gateway:80`; override it for other deployments:
+
+```bash
+docker run --rm -p 8080:8080 \
+  -e API_UPSTREAM=http://host.docker.internal:8080 \
+  --add-host=host.docker.internal:host-gateway \
+  nafapass-web
+```
+
+`VITE_API_BASE` defaults to an empty value, so the browser uses relative `/api` paths
+through the image's nginx proxy. Pass `--build-arg VITE_API_BASE=https://api.example.com`
+to bake a different API base at build time.
+
 ## Local HTTPS for phone camera testing
 
 The camera in `/gate/:eventId` needs a secure context: HTTPS or localhost. Use a local
