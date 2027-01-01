@@ -54,6 +54,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /payment-providers:
+    get:
+      summary: Configured payment providers available to buyers.
+      operationId: listPaymentProviders
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Configured provider names. Providers that are not configured are omitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentProvidersResponse'
   /payments:
     post:
       summary: Request money from the payment provider. Requires Idempotency-Key and a bearer token.
@@ -71,13 +84,13 @@ paths:
               $ref: '#/components/schemas/StartPaymentRequest'
       responses:
         '202':
-          description: Payment pending; provider callback will follow.
+          description: Payment accepted; status is pending or failed. A failed payment may be retried while the order is valid.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Payment'
         '400':
-          description: Amount below minimum paid price (ADR 015) or currency invalid.
+          description: Amount below minimum paid price (ADR 015), currency invalid, or provider not configured.
           content:
             application/json:
               schema:
@@ -90,6 +103,39 @@ paths:
                 $ref: '#/components/schemas/Error'
         '409':
           description: Invoice already settled or idempotency key mismatch.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /payments/{payment_id}:
+    get:
+      summary: Current status of an initiated payment.
+      operationId: getPayment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: payment_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Payment status; failed means the provider confirmed failure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '401':
+          description: Missing or invalid bearer token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Payment not found.
           content:
             application/json:
               schema:
@@ -509,6 +555,15 @@ components:
         phone:
           type: string
           description: For M-Pesa.
+    PaymentProvidersResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+            enum: [mpesa, card, fake]
     Payment:
       type: object
       properties:

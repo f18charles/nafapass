@@ -110,6 +110,17 @@ definitions.
   unpaid deposit shortfall.
 - Free events bypass this RPC in Events and need no deposit record.
 
+### Billing provider availability and status rules
+
+- `GET /api/v1/billing/payment-providers` lists only configured providers.
+- `GET /api/v1/billing/payments/{payment_id}` returns the current payment status. A
+  `failed` status means the provider confirmed failure; the invoice remains open so a
+  new payment attempt can be made while the order is valid.
+- A provider initiation timeout keeps the payment `pending` (result unknown). Repeating
+  the request with the same idempotency key returns the original payment. After a
+  confirmed failure, a retry uses a new idempotency key.
+
+
 ### Billing provider callback rules (M5)
 
 - Endpoint: `POST /api/v1/billing/callbacks/{provider}` where `provider` is `mpesa`, `card`,
