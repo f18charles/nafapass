@@ -165,11 +165,12 @@ pub async fn checkout(
         .and_then(|row| row.per_id_limit)
         .unwrap_or(4)
         .max(1);
-    let hold_quantity: i64 = hold
-        .items
-        .iter()
-        .map(|item| i64::from(item.quantity))
-        .sum();
+    let holder_id = input.caller_id.clone();
+    let holder_id_encrypted = crypto
+        .encrypt(&holder_id)
+        .map_err(|_| CodedError::internal("holder id encryption failed"))?;
+    let holder_id_hash = crypto.hash(&holder_id);
+    let hold_quantity: i64 = hold.items.iter().map(|item| i64::from(item.quantity)).sum();
     let existing_quantity: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(oi.quantity), 0)::bigint \
          FROM orders o JOIN order_items oi ON oi.order_id = o.id \
@@ -177,7 +178,7 @@ pub async fn checkout(
            AND (o.status = 'paid' OR (o.status = 'pending' AND o.expires_at > now()))",
     )
     .bind(hold.event_id)
-    .bind(&hold.id_hash)
+    .bind(&holder_id_hash)
     .bind(order_id)
     .fetch_one(&mut *tx)
     .await
@@ -204,11 +205,6 @@ pub async fn checkout(
     } else {
         input.caller_phone.clone()
     };
-    let holder_id = input.caller_id.clone();
-    let holder_id_encrypted = crypto
-        .encrypt(&holder_id)
-        .map_err(|_| CodedError::internal("holder id encryption failed"))?;
-    let holder_id_hash = crypto.hash(&holder_id);
 
     let idempotency_expires_at = Utc::now() + Duration::hours(state.config.idempotency_ttl_hours);
     let order = match persist_order(
