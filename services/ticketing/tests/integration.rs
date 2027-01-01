@@ -63,6 +63,7 @@ async fn order_paid_twice_issues_same_tickets_as_once() {
     let data = OrderPaidData {
         order_id: another_order,
         event_id,
+        buyer_user_id: None,
         items: vec![OrderItem {
             ticket_type_id,
             quantity: 1,
@@ -135,6 +136,7 @@ async fn code_collision_triggers_regeneration() {
     let data = OrderPaidData {
         order_id,
         event_id,
+        buyer_user_id: None,
         items: vec![OrderItem {
             ticket_type_id: Uuid::new_v4(),
             quantity: 1,
