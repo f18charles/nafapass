@@ -32,6 +32,7 @@ pub struct CheckoutInput {
     pub request_id: Option<Uuid>,
     pub caller_phone: String,
     pub caller_id: String,
+    pub buyer_user_id: Option<Uuid>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -68,6 +69,7 @@ struct IdemRow {
 struct EventRow {
     status: String,
     is_free: bool,
+    per_id_limit: Option<i32>,
 }
 
 pub async fn checkout(
@@ -130,7 +132,7 @@ pub async fn checkout(
     };
 
     let event = sqlx::query_as::<_, EventRow>(
-        "SELECT status, is_free FROM booking_events WHERE event_id = $1",
+        "SELECT status, is_free, per_id_limit FROM booking_events WHERE event_id = $1",
     )
     .bind(hold.event_id)
     .fetch_optional(&mut *tx)
@@ -148,6 +150,38 @@ pub async fn checkout(
                 AppError::with_code("booking.event_unavailable").conflict("event is not on sale")
             );
         }
+    }
+
+    let per_id_limit = event
+        .as_ref()
+        .and_then(|row| row.per_id_limit)
+        .unwrap_or(4)
+        .max(1);
+    let hold_quantity: i64 = hold
+        .items
+        .iter()
+        .map(|item| i64::from(item.quantity))
+        .sum();
+    let existing_quantity: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(oi.quantity), 0)::bigint \
+         FROM orders o JOIN order_items oi ON oi.order_id = o.id \
+         WHERE o.event_id = $1 AND o.holder_id_hash = $2 AND o.id <> $3 \
+           AND (o.status = 'paid' OR (o.status = 'pending' AND o.expires_at > now()))",
+    )
+    .bind(hold.event_id)
+    .bind(&hold.id_hash)
+    .bind(order_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| {
+        tracing::error!(error = %error, "failed to read per-ID order quantity");
+        CodedError::internal("database error")
+    })?;
+    if existing_quantity + hold_quantity > i64::from(per_id_limit) {
+        let _ = redis_holds::unclaim_hold(&mut redis, &input.hold_token, order_id).await;
+        tx.rollback().await.map_err(internal)?;
+        return Err(AppError::with_code("booking.id_limit_reached")
+            .conflict("ticket limit for this ID has been reached"));
     }
 
     let (total_cents, currency_code) = summarize_items(&hold.items);
@@ -180,6 +214,7 @@ pub async fn checkout(
         &holder_phone,
         &holder_id_encrypted,
         &holder_id_hash,
+        input.buyer_user_id,
         total_cents,
         &currency_code,
         idempotency_expires_at,
@@ -221,6 +256,7 @@ async fn persist_order(
     holder_phone: &str,
     holder_id_encrypted: &[u8],
     holder_id_hash: &[u8],
+    buyer_user_id: Option<Uuid>,
     total_cents: i64,
     currency_code: &str,
     idempotency_expires_at: chrono::DateTime<Utc>,
@@ -228,8 +264,8 @@ async fn persist_order(
     let initial_status = if is_free { "paid" } else { "pending" };
     sqlx::query(
         "INSERT INTO orders (id, event_id, status, total_cents, currency_code, hold_token, \
-         holder_phone, holder_id_encrypted, holder_id_hash, guest_email, idempotency_key, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+         holder_phone, holder_id_encrypted, holder_id_hash, buyer_user_id, guest_email, idempotency_key, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(order_id)
     .bind(hold.event_id)
@@ -240,6 +276,7 @@ async fn persist_order(
     .bind(holder_phone)
     .bind(holder_id_encrypted)
     .bind(holder_id_hash)
+    .bind(buyer_user_id)
     .bind(guest_email)
     .bind(&input.idempotency_key)
     .bind(chrono::DateTime::<Utc>::from_timestamp(hold.expires_at, 0).unwrap_or_else(Utc::now))

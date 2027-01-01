@@ -283,6 +283,7 @@ pub async fn checkout_direct(
             request_id: Some(Uuid::new_v4()),
             caller_phone: auth.phone().to_string(),
             caller_id: auth.id_number().to_string(),
+            buyer_user_id: None,
         },
     )
     .await

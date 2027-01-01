@@ -3,6 +3,8 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { ComingSoon } from '../features/common/ComingSoon';
 import { EventListPage } from '../features/events/EventListPage';
 import { EventPage } from '../features/events/EventPage';
+import { DetailsPage } from '../features/checkout/DetailsPage';
+import { PayPage } from '../features/checkout/PayPage';
 import { PublicLayout, RoleLayout } from './layouts';
 
 function Public({ children }: { children: ReactNode }) {
@@ -37,7 +39,7 @@ export function AppRouter() {
           path="/checkout/details"
           element={
             <Public>
-              <ComingSoon title="Checkout details" />
+              <DetailsPage />
             </Public>
           }
         />
@@ -45,7 +47,7 @@ export function AppRouter() {
           path="/checkout/pay"
           element={
             <Public>
-              <ComingSoon title="Pay" />
+              <PayPage />
             </Public>
           }
         />
