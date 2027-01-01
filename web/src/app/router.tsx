@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
+import { Loading } from '../components/States';
 import { ComingSoon } from '../features/common/ComingSoon';
 import { EventListPage } from '../features/events/EventListPage';
 import { EventPage } from '../features/events/EventPage';
@@ -12,6 +13,17 @@ import { ResetPage } from '../features/auth/ResetPage';
 import { OrdersPage } from '../features/accounts/OrdersPage';
 import { PublicLayout, RoleLayout } from './layouts';
 
+const GateEventsPage = lazy(() =>
+  import('../features/gate/GateEventsPage').then((module) => ({
+    default: module.GateEventsPage,
+  })),
+);
+const GateScanPage = lazy(() =>
+  import('../features/gate/GateScanPage').then((module) => ({
+    default: module.GateScanPage,
+  })),
+);
+
 function Public({ children }: { children: ReactNode }) {
   return <PublicLayout>{children}</PublicLayout>;
 }
@@ -23,7 +35,8 @@ function Role({ title, children }: { title: string; children: ReactNode }) {
 export function AppRouter() {
   return (
     <BrowserRouter>
-      <Routes>
+      <Suspense fallback={<Loading label="Loading…" />}>
+        <Routes>
         <Route
           path="/"
           element={
@@ -140,7 +153,7 @@ export function AppRouter() {
           path="/gate"
           element={
             <Role title="Gate">
-              <ComingSoon title="Assigned events" />
+              <GateEventsPage />
             </Role>
           }
         />
@@ -148,7 +161,7 @@ export function AppRouter() {
           path="/gate/:eventId"
           element={
             <Role title="Gate">
-              <ComingSoon title="Scan tickets" />
+              <GateScanPage />
             </Role>
           }
         />
@@ -184,7 +197,8 @@ export function AppRouter() {
             </Public>
           }
         />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }
