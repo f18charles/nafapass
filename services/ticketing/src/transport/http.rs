@@ -34,7 +34,10 @@ pub fn router(state: AppState) -> Router {
             get(order_tickets_handler),
         )
         .route("/api/v1/ticketing/gates/events", get(gate_events_handler))
-        .route("/internal/rpc/event-checkins", post(event_checkins_rpc_handler))
+        .route(
+            "/internal/rpc/event-checkins",
+            post(event_checkins_rpc_handler),
+        )
         .route(
             "/api/v1/ticketing/tickets/{ticket_id}",
             get(get_ticket_handler),
@@ -123,14 +126,16 @@ async fn event_checkins_rpc_handler(
     let request: EventCheckinsRequest = match serde_json::from_slice(&body) {
         Ok(request) => request,
         Err(error) => {
-            let error = AppError::with_code("ticketing.invalid_request").validation(error.to_string());
+            let error =
+                AppError::with_code("ticketing.invalid_request").validation(error.to_string());
             return error_response(error, &request_id.0);
         }
     };
     let event_id = match Uuid::parse_str(&request.event_id) {
         Ok(id) => id,
         Err(_) => {
-            let error = AppError::with_code("ticketing.invalid_request").validation("invalid event_id");
+            let error =
+                AppError::with_code("ticketing.invalid_request").validation("invalid event_id");
             return error_response(error, &request_id.0);
         }
     };
