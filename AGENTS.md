@@ -38,6 +38,8 @@ Update this section at each milestone.
 - Add tests for new behaviour, including failure cases.
 - Done means tests and linters pass and docs are updated. Report what you ran and what you did not.
 - Do not push or rewrite history without permission.
+- For large changes, draft an issue first and confirm it with the developer, then post it to GitHub before implementation. After confirmation, create a tasklist and follow it strictly. If a serious unexpected item appears, pause implementation and ask whether the new change is approved. If the item is small, add it to the end of the tasklist and implement it last.
+- When implementation is complete, make focused commits, push the branch, create a pull request, and wait for checks. Merge only when all checks pass; skip irrelevant checks.
 
 ## Commands
 Infrastructure (run only what you need):
