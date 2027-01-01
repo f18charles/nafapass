@@ -262,6 +262,7 @@ impl TestContext {
         let data = OrderPaidData {
             order_id,
             event_id,
+            buyer_user_id: None,
             items: items
                 .iter()
                 .map(|(ticket_type_id, quantity)| OrderItem {
