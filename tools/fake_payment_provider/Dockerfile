@@ -5,19 +5,22 @@
 #   docker run -p 8091:8091 -e FAKE_PROVIDER_CALLBACK_URL=http://host.docker.internal:8081/api/v1/billing/callbacks/fake \
 #     nafapass-fake-payment-provider
 
-FROM python:3.12-slim
+FROM python:3.12-alpine
 
 WORKDIR /app
 
-# Copy the whole tools/ directory so `python -m fake_payment_provider` resolves.
-COPY tools/ ./tools/
+RUN addgroup -S app && adduser -S -G app app
+
+# Copy only the provider package, not the rest of tools/.
+COPY --chown=app:app tools/fake_payment_provider/__init__.py tools/fake_payment_provider/__main__.py tools/fake_payment_provider/server.py ./fake_payment_provider/
 
 # No runtime dependencies beyond the standard library.
 ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app/tools
+ENV PYTHONPATH=/app
 ENV FAKE_PROVIDER_PORT=8091
 ENV FAKE_PROVIDER_CALLBACK_URL=http://host.docker.internal:8081/api/v1/billing/callbacks/fake
 
+USER app
 EXPOSE 8091
 
 HEALTHCHECK --interval=5s --timeout=5s --retries=5 --start-period=10s \

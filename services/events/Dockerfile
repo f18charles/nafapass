@@ -5,11 +5,9 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/events ./cmd/server
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
-COPY --from=build /out/events /usr/local/bin/events
+COPY --from=build --chown=nonroot:nonroot /out/events /app/events
+USER nonroot:nonroot
 EXPOSE 8080
-CMD ["events"]
+CMD ["/app/events"]

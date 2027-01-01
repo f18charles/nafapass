@@ -5,11 +5,9 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/notifications ./cmd/worker
 
-FROM debian:bookworm-slim
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+FROM gcr.io/distroless/static-debian12:nonroot
 WORKDIR /app
-COPY --from=build /out/notifications /usr/local/bin/notifications
+COPY --from=build --chown=nonroot:nonroot /out/notifications /app/notifications
+USER nonroot:nonroot
 EXPOSE 8080
-CMD ["notifications"]
+CMD ["/app/notifications"]
