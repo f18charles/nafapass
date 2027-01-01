@@ -38,8 +38,11 @@ internal RPC is only on root `/internal/rpc/...` and blocked at the gateway.
 M5 decisions are recorded in `contracts/README.md` and ADR 025. Key rules:
 
 - Invoice snapshots are immutable and rendered on demand from `templates/invoice_v1.html`.
-- Provider timeouts leave payments `pending`; callbacks are verified, stored once, and early
-  callbacks are matched after payment persistence.
+- Provider timeouts leave payments `pending` with a client-generated provider reference so
+  reconciliation can query them; callbacks are verified, stored once, and early callbacks are
+  matched after payment persistence.
+- Consumer failures retry up to `BILLING_CONSUMER_MAX_ATTEMPTS` (default 5) and then move to
+  `RABBITMQ_DLQ_QUEUE` (default `.billing.dlq`).
 - Deposit state maps to `cleared=true` only for `held` without open organiser shortfall.
 - Refunds reserve against the paid amount, retry with backoff, then move to `needs_admin`.
 - Payouts require `event.completed` and admin approval; open refunds block approval;
