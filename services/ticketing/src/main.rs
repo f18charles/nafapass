@@ -18,8 +18,13 @@ async fn main() -> Result<()> {
     postgres::migrate(&pool).await?;
     let rabbit = broker::connect(
         &config.rabbitmq_url,
-        &config.rabbitmq_exchange,
-        &config.rabbitmq_queue,
+        &broker::Topology {
+            exchange: config.rabbitmq_exchange.clone(),
+            queue: config.rabbitmq_queue.clone(),
+            dlq_exchange: config.rabbitmq_dlq_exchange.clone(),
+            dlq_queue: config.rabbitmq_dlq_queue.clone(),
+            dlq_routing_key: config.rabbitmq_dlq_routing_key.clone(),
+        },
     )
     .await?;
 

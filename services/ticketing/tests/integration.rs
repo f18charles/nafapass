@@ -2,6 +2,9 @@ mod common;
 
 use axum::http::Method;
 use chrono::{Duration, Utc};
+use lapin::options::{BasicGetOptions, BasicPublishOptions};
+use lapin::types::{AMQPValue, FieldTable};
+use lapin::BasicProperties;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
@@ -534,4 +537,94 @@ async fn ticket_rendering_auth_escaping_and_updates() {
     assert!(updated_html.contains("Hall B"));
     assert!(!updated_html.contains("Hall A"));
     assert!(updated_html.contains(&moved.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)));
+}
+
+#[tokio::test]
+async fn malformed_message_is_dead_lettered() {
+    let ctx = TestContext::new().await;
+    let consumer = tokio::spawn(ticketing::adapters::broker::run_consumer(ctx.state.clone()));
+    let payload = b"{not-json".to_vec();
+
+    publish_raw(&ctx, &payload).await;
+    let (body, headers) = wait_for_dlq(&ctx).await;
+
+    assert_eq!(body, payload);
+    assert_eq!(header_u32(&headers, "x-attempts"), 1);
+    assert_eq!(header_string(&headers, "x-error"), "malformed_envelope");
+    consumer.abort();
+}
+
+#[tokio::test]
+async fn permanent_handler_failure_is_dead_lettered_after_max_attempts() {
+    let ctx = TestContext::new().await;
+    let consumer = tokio::spawn(ticketing::adapters::broker::run_consumer(ctx.state.clone()));
+    let envelope = EventEnvelope::new(
+        "order.paid",
+        Uuid::new_v4().to_string(),
+        None,
+        None,
+        json!({}),
+    );
+    let payload = serde_json::to_vec(&envelope).unwrap();
+
+    publish_raw(&ctx, &payload).await;
+    let (body, headers) = wait_for_dlq(&ctx).await;
+
+    assert_eq!(body, payload);
+    assert_eq!(header_u32(&headers, "x-attempts"), 5);
+    assert!(!header_string(&headers, "x-error").is_empty());
+    consumer.abort();
+}
+
+async fn publish_raw(ctx: &TestContext, payload: &[u8]) {
+    let channel = ctx.state.rabbit.create_channel().await.unwrap();
+    channel
+        .basic_publish(
+            "",
+            &ctx.queue,
+            BasicPublishOptions::default(),
+            payload,
+            BasicProperties::default().with_delivery_mode(2),
+        )
+        .await
+        .unwrap()
+        .await
+        .unwrap();
+}
+
+async fn wait_for_dlq(ctx: &TestContext) -> (Vec<u8>, FieldTable) {
+    let channel = ctx.state.rabbit.create_channel().await.unwrap();
+    for _ in 0..150 {
+        if let Some(message) = channel
+            .basic_get(&ctx.dlq_queue, BasicGetOptions::default())
+            .await
+            .unwrap()
+        {
+            let headers = message
+                .delivery
+                .properties
+                .headers()
+                .clone()
+                .unwrap_or_default();
+            return (message.delivery.data, headers);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("DLQ message was not delivered");
+}
+
+fn header_u32(headers: &FieldTable, key: &str) -> u32 {
+    match headers.inner().get(key) {
+        Some(AMQPValue::LongUInt(value)) => *value,
+        Some(AMQPValue::LongInt(value)) => *value as u32,
+        other => panic!("unexpected {key} header: {other:?}"),
+    }
+}
+
+fn header_string(headers: &FieldTable, key: &str) -> String {
+    match headers.inner().get(key) {
+        Some(AMQPValue::LongString(value)) => value.to_string(),
+        Some(AMQPValue::ShortString(value)) => value.to_string(),
+        other => panic!("unexpected {key} header: {other:?}"),
+    }
 }

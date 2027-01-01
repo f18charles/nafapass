@@ -86,7 +86,7 @@ services/booking/
 - The same checkout sent twice creates one order.
 - An expired hold frees its seats once, even if release runs twice.
 - A repeated `payment.succeeded` adds to `sold` once.
-- Payment after expiry is honoured if seats remain, otherwise `order.rejected`.
+- Payment after expiry is honoured only while seats remain unheld and within the per-ID limit; otherwise `order.rejected`.
 - A multi-type order holds every type or none.
 - Restart between saving the order and publishing: the message is still sent.
 

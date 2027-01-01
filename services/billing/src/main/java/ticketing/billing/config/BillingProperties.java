@@ -12,6 +12,10 @@ public class BillingProperties {
     private String invoiceLinkHmacSecret = "";
     private String rabbitmqUrl = "amqp://guest:guest@localhost:5672/%2f";
     private String rabbitmqExchange = ".events";
+    private String rabbitmqDlqExchange = ".billing";
+    private String rabbitmqDlqQueue = ".billing.dlq";
+    private String rabbitmqDlqRoutingKey = "billing.dlq";
+    private int consumerMaxAttempts = 5;
     private long outboxPollMs = 500;
     private boolean consumerEnabled = true;
     private Duration reconcileDelay = Duration.ofSeconds(30);
@@ -43,6 +47,14 @@ public class BillingProperties {
     public void setRabbitmqUrl(String rabbitmqUrl) { this.rabbitmqUrl = rabbitmqUrl; }
     public String getRabbitmqExchange() { return rabbitmqExchange; }
     public void setRabbitmqExchange(String rabbitmqExchange) { this.rabbitmqExchange = rabbitmqExchange; }
+    public String getRabbitmqDlqExchange() { return rabbitmqDlqExchange; }
+    public void setRabbitmqDlqExchange(String rabbitmqDlqExchange) { this.rabbitmqDlqExchange = rabbitmqDlqExchange; }
+    public String getRabbitmqDlqQueue() { return rabbitmqDlqQueue; }
+    public void setRabbitmqDlqQueue(String rabbitmqDlqQueue) { this.rabbitmqDlqQueue = rabbitmqDlqQueue; }
+    public String getRabbitmqDlqRoutingKey() { return rabbitmqDlqRoutingKey; }
+    public void setRabbitmqDlqRoutingKey(String rabbitmqDlqRoutingKey) { this.rabbitmqDlqRoutingKey = rabbitmqDlqRoutingKey; }
+    public int getConsumerMaxAttempts() { return consumerMaxAttempts; }
+    public void setConsumerMaxAttempts(int consumerMaxAttempts) { this.consumerMaxAttempts = consumerMaxAttempts; }
     public long getOutboxPollMs() { return outboxPollMs; }
     public void setOutboxPollMs(long outboxPollMs) { this.outboxPollMs = outboxPollMs; }
     public boolean isConsumerEnabled() { return consumerEnabled; }

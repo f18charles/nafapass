@@ -40,11 +40,16 @@ public class FakePaymentProvider implements PaymentProvider {
     }
 
     @Override
-    public ProviderPayment initiatePayment(long amountCents, String currencyCode, String phone, String callbackUrl) {
+    public ProviderPayment initiatePayment(
+        long amountCents, String currencyCode, String phone, String callbackUrl, String clientReference
+    ) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("amount_cents", amountCents);
         body.put("currency_code", currencyCode);
         body.put("callback_url", callbackUrl);
+        if (clientReference != null && !clientReference.isBlank()) {
+            body.put("client_reference", clientReference);
+        }
         if (phone != null && !phone.isBlank()) {
             body.put("phone", phone);
         }

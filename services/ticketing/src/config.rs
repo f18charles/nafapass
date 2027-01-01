@@ -10,6 +10,10 @@ pub struct Config {
     pub rabbitmq_exchange: String,
     pub rabbitmq_queue: String,
     pub rabbitmq_consumer_tag: String,
+    pub rabbitmq_dlq_exchange: String,
+    pub rabbitmq_dlq_queue: String,
+    pub rabbitmq_dlq_routing_key: String,
+    pub rabbitmq_max_attempts: u32,
     pub outbox_poll_ms: u64,
     pub auth_disabled: bool,
     pub auth_jwks_url: Option<String>,
@@ -38,6 +42,10 @@ impl Config {
             rabbitmq_exchange: env_or("RABBITMQ_EXCHANGE", ".events"),
             rabbitmq_queue: env_or("RABBITMQ_TICKETING_QUEUE", "ticketing.inbox"),
             rabbitmq_consumer_tag: env_or("RABBITMQ_CONSUMER_TAG", "ticketing"),
+            rabbitmq_dlq_exchange: env_or("RABBITMQ_DLQ_EXCHANGE", ".ticketing"),
+            rabbitmq_dlq_queue: env_or("RABBITMQ_DLQ_QUEUE", ".ticketing.dlq"),
+            rabbitmq_dlq_routing_key: env_or("RABBITMQ_DLQ_ROUTING_KEY", "ticketing.dlq"),
+            rabbitmq_max_attempts: parse_u32("RABBITMQ_MAX_ATTEMPTS", 5)?,
             outbox_poll_ms: parse_u64("OUTBOX_POLL_MS", 500)?,
             auth_disabled,
             auth_jwks_url,
@@ -58,6 +66,9 @@ impl Config {
         }
         if self.checkin_rate_limit_window_secs <= 0 {
             bail!("CHECKIN_RATE_LIMIT_WINDOW_SECS must be positive");
+        }
+        if self.rabbitmq_max_attempts == 0 {
+            bail!("RABBITMQ_MAX_ATTEMPTS must be positive");
         }
         Ok(())
     }
@@ -92,6 +103,15 @@ fn parse_bool(name: &str, default: bool) -> Result<bool> {
 }
 
 fn parse_u64(name: &str, default: u64) -> Result<u64> {
+    match optional(name) {
+        None => Ok(default),
+        Some(value) => value
+            .parse()
+            .with_context(|| format!("{name} must be a positive integer")),
+    }
+}
+
+fn parse_u32(name: &str, default: u32) -> Result<u32> {
     match optional(name) {
         None => Ok(default),
         Some(value) => value

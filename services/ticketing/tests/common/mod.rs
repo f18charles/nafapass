@@ -59,6 +59,7 @@ pub struct TestContext {
     pub router: Router,
     pub exchange: String,
     pub queue: String,
+    pub dlq_queue: String,
     _guard: OwnedMutexGuard<()>,
 }
 
@@ -83,9 +84,21 @@ impl TestContext {
 
         let exchange = format!("ticketing.test.exchange.{}", Uuid::new_v4().simple());
         let queue = format!("ticketing.test.queue.{}", Uuid::new_v4().simple());
-        let rabbit = broker::connect(RABBIT_URL, &exchange, &queue)
-            .await
-            .expect("connect rabbitmq");
+        let dlq_exchange = format!("ticketing.test.dlq.exchange.{}", Uuid::new_v4().simple());
+        let dlq_queue = format!("ticketing.test.dlq.queue.{}", Uuid::new_v4().simple());
+        let dlq_routing_key = format!("ticketing.test.dlq.{}", Uuid::new_v4().simple());
+        let rabbit = broker::connect(
+            RABBIT_URL,
+            &broker::Topology {
+                exchange: exchange.clone(),
+                queue: queue.clone(),
+                dlq_exchange: dlq_exchange.clone(),
+                dlq_queue: dlq_queue.clone(),
+                dlq_routing_key: dlq_routing_key.clone(),
+            },
+        )
+        .await
+        .expect("connect rabbitmq");
 
         let config = Config {
             http_addr: "127.0.0.1:0".parse().unwrap(),
@@ -94,6 +107,10 @@ impl TestContext {
             rabbitmq_exchange: exchange.clone(),
             rabbitmq_queue: queue.clone(),
             rabbitmq_consumer_tag: format!("test-{}", Uuid::new_v4().simple()),
+            rabbitmq_dlq_exchange: dlq_exchange,
+            rabbitmq_dlq_queue: dlq_queue.clone(),
+            rabbitmq_dlq_routing_key: dlq_routing_key,
+            rabbitmq_max_attempts: 5,
             outbox_poll_ms: 50,
             auth_disabled: false,
             auth_jwks_url: None,
@@ -110,6 +127,7 @@ impl TestContext {
             router,
             exchange,
             queue,
+            dlq_queue,
             _guard: guard,
         }
     }

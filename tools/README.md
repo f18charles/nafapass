@@ -142,7 +142,11 @@ docker compose -f infra/compose.yaml --profile tools up
 | `wrong_amount` | Webhook carries an amount different from the request. |
 | `early` | Webhook fires before the caller has saved the request (out-of-order test). |
 
-Additional per-request fields: `duplicate_count`, `delay_ms`, `slow_response_ms`, `callback_url`, `secret`.
+Additional per-request fields: `client_reference`, `duplicate_count`, `delay_ms`,
+`slow_response_ms`, `callback_url`, `secret`. When `client_reference` is supplied it is
+used as `payment_ref`, and repeated requests with the same reference return the existing
+payment. `POST /v1/config` also accepts `default_slow_response_ms`; the slow delay happens
+after the payment record is accepted, so status queries can still recover it.
 
 ### Example
 
