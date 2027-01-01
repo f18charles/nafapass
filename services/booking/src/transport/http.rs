@@ -38,6 +38,7 @@ pub fn router(state: AppState) -> Router {
             delete(release_hold_handler),
         )
         .route("/api/v1/booking/checkout", post(checkout_handler))
+        .route("/api/v1/booking/orders", get(list_my_orders_handler))
         .route("/api/v1/booking/orders/{order_id}", get(get_order_handler))
         .route("/internal/rpc/capacity-check", post(capacity_rpc_handler))
         .layer(middleware::from_fn(request_middleware))
@@ -249,6 +250,10 @@ async fn checkout_handler(
 #[derive(Debug, FromRow)]
 struct OrderDbRow {
     id: Uuid,
+    event_id: Uuid,
+    event_name: Option<String>,
+    starts_at: Option<DateTime<Utc>>,
+    created_at: DateTime<Utc>,
     status: String,
     total_cents: i64,
     currency_code: String,
@@ -267,7 +272,9 @@ async fn get_order_handler(
     Path(order_id): Path<Uuid>,
 ) -> Response {
     let order = sqlx::query_as::<_, OrderDbRow>(
-        "SELECT id, status, total_cents, currency_code FROM orders WHERE id = $1",
+        "SELECT o.id, o.event_id, e.name AS event_name, e.starts_at, o.created_at, \
+         o.status, o.total_cents, o.currency_code \
+         FROM orders o LEFT JOIN booking_events e ON e.event_id = o.event_id WHERE o.id = $1",
     )
     .bind(order_id)
     .fetch_optional(&state.pool)
@@ -314,6 +321,10 @@ async fn get_order_handler(
 
     let response = OrderResponse {
         id: order.id,
+        event_id: Some(order.event_id),
+        event_name: order.event_name,
+        starts_at: order.starts_at,
+        created_at: Some(order.created_at),
         status,
         total_cents: order.total_cents,
         currency_code: order.currency_code,
@@ -327,6 +338,96 @@ async fn get_order_handler(
             .collect(),
     };
     (StatusCode::OK, Json(response)).into_response()
+}
+
+async fn list_my_orders_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+) -> Response {
+    let auth = match state.auth.authenticate(&headers).await {
+        Ok(auth) => auth,
+        Err(error) => return error.into_envelope(&request_id.0).into_response(),
+    };
+    if auth.kind != TokenKind::Session || auth.anonymous {
+        return AppError::with_code("booking.unauthenticated")
+            .unauthorized("session token is required")
+            .into_envelope(&request_id.0)
+            .into_response();
+    }
+    let user_id = match Uuid::parse_str(&auth.subject) {
+        Ok(id) => id,
+        Err(_) => {
+            return AppError::with_code("booking.invalid_token")
+                .unauthorized("token subject is not a user id")
+                .into_envelope(&request_id.0)
+                .into_response()
+        }
+    };
+    let rows = match sqlx::query_as::<_, OrderDbRow>(
+        "SELECT o.id, o.event_id, e.name AS event_name, e.starts_at, o.created_at, \
+         o.status, o.total_cents, o.currency_code \
+         FROM orders o LEFT JOIN booking_events e ON e.event_id = o.event_id \
+         WHERE o.buyer_user_id = $1 ORDER BY o.created_at DESC",
+    )
+    .bind(user_id)
+    .fetch_all(&state.pool)
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to list orders");
+            return crate::error::CodedError::internal("database error")
+                .into_envelope(&request_id.0)
+                .into_response();
+        }
+    };
+    let mut items = Vec::with_capacity(rows.len());
+    for row in rows {
+        let status = match OrderStatus::parse(&row.status) {
+            Some(status) => status,
+            None => {
+                return crate::error::CodedError::internal("stored order status is invalid")
+                    .into_envelope(&request_id.0)
+                    .into_response()
+            }
+        };
+        let order_items = match sqlx::query_as::<_, OrderItemDbRow>(
+            "SELECT ticket_type_id, quantity, unit_price_cents \
+             FROM order_items WHERE order_id = $1 ORDER BY ticket_type_id",
+        )
+        .bind(row.id)
+        .fetch_all(&state.pool)
+        .await
+        {
+            Ok(items) => items,
+            Err(error) => {
+                tracing::error!(error = %error, "failed to list order items");
+                return crate::error::CodedError::internal("database error")
+                    .into_envelope(&request_id.0)
+                    .into_response();
+            }
+        };
+        items.push(OrderResponse {
+            id: row.id,
+            event_id: Some(row.event_id),
+            event_name: row.event_name,
+            starts_at: row.starts_at,
+            created_at: Some(row.created_at),
+            status,
+            total_cents: row.total_cents,
+            currency_code: row.currency_code,
+            items: order_items
+                .into_iter()
+                .map(|item| crate::app::checkout::OrderItemResponse {
+                    ticket_type_id: item.ticket_type_id,
+                    quantity: item.quantity,
+                    unit_price_cents: item.unit_price_cents,
+                })
+                .collect(),
+        });
+    }
+    (StatusCode::OK, Json(json!({ "items": items }))).into_response()
 }
 
 async fn release_hold_handler(

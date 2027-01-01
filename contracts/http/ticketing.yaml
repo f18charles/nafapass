@@ -211,7 +211,7 @@ components:
   schemas:
     OrderTickets:
       type: object
-      required: [order_id, event_id, event_name, venue_name, ticket_count, issued_count, tickets]
+      required: [order_id, event_id, event_name, venue_name, ticket_count, issued_count, status, tickets]
       properties:
         order_id:
           type: string
@@ -223,6 +223,9 @@ components:
           type: string
         venue_name:
           type: string
+        status:
+          type: string
+          enum: [issuing, issued, void]
         starts_at:
           type: string
           format: date-time

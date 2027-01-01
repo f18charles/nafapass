@@ -5,7 +5,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -17,6 +19,7 @@ use crate::domain::code;
 use crate::error::{AppError, CodedError};
 use crate::state::AppState;
 use crate::telemetry::{request_middleware, RequestId};
+use crate::transport::auth::TokenKind;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -26,6 +29,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/ticketing/health/live", get(live))
         .route("/api/v1/ticketing/health/ready", get(ready))
         .route("/api/v1/ticketing/metrics", get(metrics))
+        .route(
+            "/api/v1/ticketing/orders/{order_id}/tickets",
+            get(order_tickets_handler),
+        )
         .route(
             "/api/v1/ticketing/tickets/{ticket_id}",
             get(get_ticket_handler),
@@ -161,6 +168,222 @@ async fn check_in_handler(
 #[derive(Debug, Deserialize)]
 struct TicketQuery {
     token: Option<String>,
+}
+
+#[derive(Debug, FromRow)]
+struct OrderTicketsRow {
+    event_id: Uuid,
+    status: String,
+    buyer_user_id: Option<Uuid>,
+    recipient_phone: String,
+    event_name: Option<String>,
+    venue_name: Option<String>,
+    starts_at: Option<DateTime<Utc>>,
+    ends_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, FromRow)]
+struct TicketListRow {
+    ticket_id: Uuid,
+    ticket_type_id: Uuid,
+    seat_no: i32,
+    code: String,
+    status: String,
+    used_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize)]
+struct TicketListItem {
+    id: Uuid,
+    ticket_type_id: Uuid,
+    seat_no: i32,
+    code: String,
+    status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    used_at: Option<DateTime<Utc>>,
+    position: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct OrderTicketsResponse {
+    order_id: Uuid,
+    event_id: Uuid,
+    event_name: String,
+    venue_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starts_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ends_at: Option<DateTime<Utc>>,
+    ticket_count: i64,
+    issued_count: usize,
+    status: String,
+    tickets: Vec<TicketListItem>,
+}
+
+async fn order_tickets_handler(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(order_id): Path<String>,
+    Query(query): Query<TicketQuery>,
+    headers: HeaderMap,
+) -> Response {
+    let order_id = match Uuid::parse_str(&order_id) {
+        Ok(id) => id,
+        Err(_) => {
+            let error = AppError::with_code("ticketing.invalid_request")
+                .validation("order_id must be a UUID");
+            return error_response(error, &request_id.0);
+        }
+    };
+
+    let mut signed_link = false;
+    let mut auth = None;
+    if let Some(token) = query.token.as_deref() {
+        let Some(secret) = state.config.ticket_hmac_secret.as_deref() else {
+            let error = AppError::with_code("ticketing.forbidden")
+                .forbidden("buyer link signing is not configured");
+            return error_response(error, &request_id.0);
+        };
+        if !render_document::verify_order_token(order_id, token, secret, Utc::now().timestamp()) {
+            let error = AppError::with_code("ticketing.invalid_ticket_token")
+                .forbidden("invalid or expired buyer link token");
+            return error_response(error, &request_id.0);
+        }
+        signed_link = true;
+    } else {
+        match state.auth.authenticate(&headers).await {
+            Ok(context) => auth = Some(context),
+            Err(error) => return error_response(error, &request_id.0),
+        }
+    }
+
+    let order = sqlx::query_as::<_, OrderTicketsRow>(
+        "SELECT o.event_id, o.status, o.buyer_user_id, o.recipient_phone, \
+         e.name AS event_name, e.venue_name, e.starts_at, e.ends_at \
+         FROM orders o LEFT JOIN events e ON e.event_id = o.event_id \
+         WHERE o.order_id = $1",
+    )
+    .bind(order_id)
+    .fetch_optional(&state.pool)
+    .await;
+    let order = match order {
+        Ok(order) => order,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to load order tickets");
+            return error_response(CodedError::internal("database error"), &request_id.0);
+        }
+    };
+
+    let Some(order) = order else {
+        if signed_link {
+            return (
+                StatusCode::OK,
+                Json(OrderTicketsResponse {
+                    order_id,
+                    event_id: Uuid::nil(),
+                    event_name: String::new(),
+                    venue_name: String::new(),
+                    starts_at: None,
+                    ends_at: None,
+                    ticket_count: 0,
+                    issued_count: 0,
+                    status: "issuing".to_string(),
+                    tickets: Vec::new(),
+                }),
+            )
+                .into_response();
+        }
+        let error = AppError::with_code("ticketing.order_not_found").not_found("order not found");
+        return error_response(error, &request_id.0);
+    };
+
+    if !signed_link {
+        let context = auth.expect("authenticated when no signed link");
+        let allowed = if context.anonymous {
+            true
+        } else {
+            let phone_matches = !context.phone().is_empty()
+                && !order.recipient_phone.is_empty()
+                && context.phone() == order.recipient_phone;
+            let user_matches = context.kind == TokenKind::Session
+                && Uuid::parse_str(&context.subject)
+                    .ok()
+                    .map(|id| Some(id) == order.buyer_user_id)
+                    .unwrap_or(false);
+            if context.kind == TokenKind::Guest {
+                phone_matches
+            } else {
+                phone_matches || user_matches
+            }
+        };
+        if !allowed {
+            let error = AppError::with_code("ticketing.forbidden")
+                .forbidden("token does not belong to this order");
+            return error_response(error, &request_id.0);
+        }
+    }
+
+    let rows = sqlx::query_as::<_, TicketListRow>(
+        "SELECT ticket_id, ticket_type_id, seat_no, code, status, used_at \
+         FROM tickets WHERE order_id = $1 ORDER BY ticket_type_id, seat_no",
+    )
+    .bind(order_id)
+    .fetch_all(&state.pool)
+    .await;
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::error!(error = %error, "failed to load tickets");
+            return error_response(CodedError::internal("database error"), &request_id.0);
+        }
+    };
+    let ticket_count: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(quantity), 0)::bigint FROM order_items WHERE order_id = $1",
+    )
+    .bind(order_id)
+    .fetch_one(&state.pool)
+    .await
+    .unwrap_or(rows.len() as i64);
+
+    let issued_count = rows.len();
+    let all_void = !rows.is_empty() && rows.iter().all(|row| row.status == "void");
+    let status = if order.status == "cancelled" || all_void {
+        "void"
+    } else if rows.is_empty() {
+        "issuing"
+    } else {
+        "issued"
+    };
+    let tickets = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, row)| TicketListItem {
+            id: row.ticket_id,
+            ticket_type_id: row.ticket_type_id,
+            seat_no: row.seat_no,
+            code: row.code,
+            status: row.status,
+            used_at: row.used_at,
+            position: index + 1,
+        })
+        .collect();
+
+    (
+        StatusCode::OK,
+        Json(OrderTicketsResponse {
+            order_id,
+            event_id: order.event_id,
+            event_name: order.event_name.unwrap_or_default(),
+            venue_name: order.venue_name.unwrap_or_default(),
+            starts_at: order.starts_at,
+            ends_at: order.ends_at,
+            ticket_count,
+            issued_count,
+            status: status.to_string(),
+            tickets,
+        }),
+    )
+        .into_response()
 }
 
 async fn get_ticket_handler(

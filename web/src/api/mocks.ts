@@ -482,6 +482,7 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
           venue_name: '',
           ticket_count: 0,
           issued_count: 0,
+          status: 'issuing',
           tickets: [],
         },
       };
@@ -496,6 +497,7 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
         starts_at: order.starts_at,
         ticket_count: order.items?.reduce((sum, item) => sum + (item.quantity ?? 0), 0) || 0,
         issued_count: 0,
+        status: 'issuing',
         tickets: [],
       },
     };
@@ -647,6 +649,7 @@ function createMockTickets(order: Order) {
     ends_at: event?.ends_at,
     ticket_count: ticketsList.length,
     issued_count: ticketsList.length,
+    status: 'issued',
     tickets: ticketsList,
   };
   state.tickets.set(order.id!, issued);

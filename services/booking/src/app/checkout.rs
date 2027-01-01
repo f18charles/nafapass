@@ -45,6 +45,14 @@ pub struct OrderItemResponse {
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 pub struct OrderResponse {
     pub id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub event_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<chrono::DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<chrono::DateTime<Utc>>,
     pub status: OrderStatus,
     pub total_cents: i64,
     pub currency_code: String,
@@ -306,6 +314,10 @@ async fn persist_order(
 
     let order = OrderResponse {
         id: order_id,
+        event_id: Some(hold.event_id),
+        event_name: None,
+        starts_at: None,
+        created_at: Some(Utc::now()),
         status: if is_free {
             OrderStatus::Paid
         } else {
@@ -352,17 +364,21 @@ async fn persist_order(
         if !holder_phone.is_empty() {
             recipient.insert("phone".to_string(), json!(holder_phone));
         }
+        let mut paid_data = json!({
+            "order_id": order_id,
+            "event_id": hold.event_id,
+            "items": item_values,
+            "recipient": recipient,
+        });
+        if let Some(buyer_user_id) = input.buyer_user_id {
+            paid_data["buyer_user_id"] = json!(buyer_user_id);
+        }
         let envelope = EventEnvelope::new(
             "order.paid",
             order_id.to_string(),
             Some(aggregate_version),
             input.request_id,
-            json!({
-                "order_id": order_id,
-                "event_id": hold.event_id,
-                "items": item_values,
-                "recipient": recipient,
-            }),
+            paid_data,
         );
         postgres::insert_outbox(
             tx,
