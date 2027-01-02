@@ -88,7 +88,7 @@ export function AdminRefundsPage() {
                     Retry refund
                   </Button>
                 ) : (
-                  <span className="text-muted">No action</span>
+                  <span className="text-ink-muted">No action</span>
                 ),
             },
           ]}

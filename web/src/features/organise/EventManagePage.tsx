@@ -143,7 +143,7 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
         <div>
           <PageTitle>{event.name || 'Event'}</PageTitle>
           <p className="text-base">{formatDateTime(event.starts_at)}</p>
-          <p className="text-sm text-muted">{event.venue_name}</p>
+          <p className="text-sm text-ink-muted">{event.venue_name}</p>
         </div>
         <span className="rounded bg-ink px-3 py-1 font-bold text-white">
           {statusWords(event.status)}
@@ -176,7 +176,7 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
 
       {event.status === 'draft' ? (
         <Section title="Publish">
-          <p className="text-base text-muted">
+          <p className="text-base text-ink-muted">
             Publishing checks organiser approval, ticket types, and deposit clearance for paid events.
           </p>
           <Button fullWidth loading={busy} onClick={() => void publish()}>
@@ -214,7 +214,7 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
 
       {editable ? (
         <Section title="Cancel event">
-          <p className="text-base text-muted">
+          <p className="text-base text-ink-muted">
             Cancelling stops sales, voids tickets, and queues refunds for buyers.
           </p>
           <Button variant="danger" onClick={() => setConfirmCancel(true)}>
@@ -241,7 +241,7 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-line bg-white p-3">
-      <p className="text-sm text-muted">{label}</p>
+      <p className="text-sm text-ink-muted">{label}</p>
       <p className="font-display text-xl font-bold">{value}</p>
     </div>
   );

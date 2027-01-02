@@ -128,7 +128,7 @@ export function NewEventPage() {
   return (
     <div className="space-y-5">
       <PageTitle>New event</PageTitle>
-      <p className="text-sm font-bold text-muted">Step {step} of 3</p>
+      <p className="text-sm font-bold text-ink-muted">Step {step} of 3</p>
       {error ? <ErrorState title="Could not continue" message={error} /> : null}
 
       {step === 1 ? (
@@ -257,7 +257,7 @@ export function NewEventPage() {
           <div className="rounded-xl border border-line bg-white p-4">
             <h2 className="font-display text-xl font-bold">{details.name}</h2>
             <p className="text-base">{formatDateTime(localInputToIso(details.starts_at))}</p>
-            <p className="text-sm text-muted">{details.venue_name}</p>
+            <p className="text-sm text-ink-muted">{details.venue_name}</p>
             <p className="mt-2 text-base">Limit: {details.per_id_limit} per ID</p>
           </div>
           <ul className="space-y-2">

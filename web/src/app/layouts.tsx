@@ -9,7 +9,7 @@ function NavItem({ to, children, end = false }: { to: string; children: ReactNod
       end={end}
       className={({ isActive }) =>
         `inline-flex min-h-11 items-center px-2 text-sm font-bold no-underline ${
-          isActive ? 'text-action' : 'text-ink'
+          isActive ? 'text-lead' : 'text-ink'
         }`
       }
     >
@@ -22,7 +22,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const session = useSessionToken();
   const navigate = useNavigate();
   return (
-    <div className="min-h-screen bg-page text-ink">
+    <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b-4 border-ink bg-white no-print">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-3">
           <Link to="/" className="font-display text-2xl font-extrabold text-ink no-underline">
@@ -70,7 +70,7 @@ export function RoleLayout({
   backLabel?: string;
 }) {
   return (
-    <div className="min-h-screen bg-page text-ink">
+    <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b-4 border-ink bg-white no-print">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-3">

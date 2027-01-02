@@ -67,7 +67,7 @@ export function TicketsPage() {
         <PageTitle>My tickets</PageTitle>
         <div role="status" className="rounded-xl border border-line bg-white p-5">
           <p className="font-display text-xl font-bold">Still issuing your tickets…</p>
-          <p className="mt-2 text-base text-muted">
+          <p className="mt-2 text-base text-ink-muted">
             This page updates by itself when your tickets are ready.
           </p>
         </div>
@@ -107,7 +107,7 @@ export function TicketsPage() {
       <div>
         <p className="font-display text-2xl font-bold">{order.event_name || 'Event'}</p>
         <p className="text-base">{formatDateTime(order.starts_at)}</p>
-        <p className="text-sm text-muted">{order.venue_name}</p>
+        <p className="text-sm text-ink-muted">{order.venue_name}</p>
       </div>
       <div className="space-y-4">
         {order.tickets.map((ticket) => (

@@ -66,7 +66,7 @@ export function AdminOrganisersPage() {
           {organisations.data.map((org) => (
             <li key={org.org_id} className="rounded-xl border border-line bg-white p-4">
               <p className="font-display text-xl font-bold">{org.name}</p>
-              <p className="text-sm text-muted">
+              <p className="text-sm text-ink-muted">
                 Applied {org.created_at ? formatDate(org.created_at) : 'recently'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">

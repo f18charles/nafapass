@@ -26,13 +26,13 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         id={inputId}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
-        className={`min-h-12 w-full rounded-lg border-2 bg-white px-3 py-2 text-base text-ink placeholder:text-muted ${
-          error ? 'border-danger' : 'border-field'
+        className={`min-h-12 w-full rounded-lg border-2 bg-white px-3 py-2 text-base text-ink placeholder:text-ink-muted ${
+          error ? 'border-danger' : 'border-line-strong'
         } ${className}`}
         {...props}
       />
       {help ? (
-        <p id={`${inputId}-help`} className="text-sm text-muted">
+        <p id={`${inputId}-help`} className="text-sm text-ink-muted">
           {help}
         </p>
       ) : null}

@@ -89,7 +89,7 @@ export function AdminPayoutsPage() {
                 payout.status === 'pending_approval' ? (
                   <Button onClick={() => setSelected(payout)}>Approve payout</Button>
                 ) : (
-                  <span className="text-muted">No action</span>
+                  <span className="text-ink-muted">No action</span>
                 ),
             },
           ]}

@@ -30,11 +30,11 @@ export function GateEventsPage() {
             <li key={event.event_id}>
               <Link
                 to={`/gate/${event.event_id}`}
-                className="block rounded-xl border border-line bg-white p-4 text-ink no-underline hover:border-action"
+                className="block rounded-xl border border-line bg-white p-4 text-ink no-underline hover:border-lead"
               >
                 <p className="font-display text-xl font-bold">{event.name || 'Event'}</p>
                 <p className="text-base">{formatDateTime(event.starts_at)}</p>
-                <p className="text-sm text-muted">{event.venue_name}</p>
+                <p className="text-sm text-ink-muted">{event.venue_name}</p>
               </Link>
             </li>
           ))}

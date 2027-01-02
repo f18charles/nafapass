@@ -144,7 +144,7 @@ export function MoneyPage() {
             Expected gross at capacity: {formatMoney(stats.data.expected_gross_cents ?? 0)}
           </p>
           <p className="mt-1 text-base font-bold">Required deposit: {formatMoney(required)}</p>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1 text-sm text-ink-muted">
             Refundable deposit: 5% of expected gross, minimum KES 2,000. Free events need no deposit.
           </p>
           <p className="mt-3 text-base">
@@ -171,7 +171,7 @@ export function MoneyPage() {
                 visibleProviders?.map((name) => (
                   <label
                     key={name}
-                    className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3"
+                    className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-line-strong bg-white px-3"
                   >
                     <input
                       type="radio"
@@ -217,7 +217,7 @@ export function MoneyPage() {
             {payout.approved_at ? ` · approved ${payout.approved_at}` : ''}
           </p>
         ) : (
-          <p className="text-base text-muted">
+          <p className="text-base text-ink-muted">
             Final payout is calculated after the event completes and refunds close.
           </p>
         )}
@@ -229,7 +229,7 @@ export function MoneyPage() {
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-line bg-white p-3">
-      <p className="text-sm text-muted">{label}</p>
+      <p className="text-sm text-ink-muted">{label}</p>
       <p className="font-display text-xl font-bold">{value}</p>
     </div>
   );

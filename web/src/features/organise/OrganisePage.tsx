@@ -27,7 +27,7 @@ export function OrganisePage() {
         <PageTitle>My events</PageTitle>
         <Link
           to="/organise/events/new"
-          className="inline-flex min-h-12 items-center justify-center rounded-lg border-2 border-action bg-action px-4 py-2 font-bold text-white no-underline"
+          className="inline-flex min-h-12 items-center justify-center rounded-lg border-2 border-lead bg-lead px-4 py-2 font-bold text-white no-underline"
         >
           New event
         </Link>
@@ -56,7 +56,7 @@ export function OrganisePage() {
                   <div>
                     <h2 className="font-display text-xl font-bold">{event.name || 'Untitled event'}</h2>
                     <p className="text-base">{formatDate(event.starts_at)}</p>
-                    <p className="text-sm text-muted">{event.venue_name}</p>
+                    <p className="text-sm text-ink-muted">{event.venue_name}</p>
                   </div>
                   <span className="rounded bg-ink px-2 py-1 text-sm font-bold text-white">
                     {statusWords[event.status || 'draft'] || event.status}
