@@ -15,7 +15,7 @@ export NAFAPASS_WEB_PORT := $(WEB_PORT)
 SERVICES := postgres redis rabbitmq gateway fake-payment-provider identity events booking billing ticketing notifications web
 PULL_SERVICES := postgres redis rabbitmq gateway identity events booking billing ticketing notifications web
 
-.PHONY: help up down reset status logs restart pull build check-images
+.PHONY: help up down reset status logs restart pull build push check-images
 
 .DEFAULT_GOAL := help
 
@@ -32,6 +32,7 @@ help:
 	@echo "  make restart SERVICE=booking      Restart one service"
 	@echo "  make pull                         Pull published/public images used by the stack"
 	@echo "  make build                        Build only missing or out-of-date local NafaPass images"
+	@echo "  make push                         Push only Docker Hub images that differ from local builds"
 	@echo ""
 	@echo "Variables: IMAGE_NAMESPACE=$(IMAGE_NAMESPACE) IMAGE_TAG=$(IMAGE_TAG) WEB_PORT=$(WEB_PORT)"
 
@@ -87,3 +88,6 @@ pull:
 
 build:
 	@$(PYTHON) tools/ci/image_state.py build
+
+push:
+	@$(PYTHON) tools/ci/image_state.py push

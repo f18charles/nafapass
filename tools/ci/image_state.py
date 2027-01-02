@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -260,12 +261,83 @@ def warn_stale() -> int:
     return 0
 
 
+def _remote_label(image: str) -> str | None:
+    result = _run_docker(
+        [
+            "buildx",
+            "imagetools",
+            "inspect",
+            "--format",
+            "{{ json .Image.Config.Labels }}",
+            image,
+        ]
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        labels = json.loads(result.stdout.strip() or "null")
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(labels, dict):
+        return None
+    value = labels.get(LABEL)
+    return value if isinstance(value, str) and value else None
+
+
+def _push_image(image: str) -> int:
+    print(f"Pushing {image} ...")
+    return subprocess.run(["docker", "push", image], cwd=ROOT, check=False).returncode
+
+
+def push() -> int:
+    specs = [spec for spec in image_specs() if spec.name != "fake-payment-provider"]
+    problems: list[str] = []
+    for spec in specs:
+        exists, local_label = _image_label(spec.image)
+        if not exists:
+            problems.append(f"{spec.image} is missing; run 'make build' first")
+            continue
+        if local_label is None or local_label != source_hash(spec.hash_root):
+            problems.append(f"{spec.image} is out of date; run 'make build' first")
+
+    if problems:
+        print("Cannot push yet:")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+
+    to_push = []
+    for spec in specs:
+        _exists, local_label = _image_label(spec.image)
+        remote_label = _remote_label(spec.image)
+        if remote_label == local_label:
+            print(f"Up to date: {spec.image}")
+            continue
+        to_push.append(spec)
+
+    if not to_push:
+        print("All Docker Hub images are up to date.")
+        return 0
+
+    for spec in to_push:
+        code = _push_image(spec.image)
+        if code != 0:
+            return code
+    print(f"Pushed {len(to_push)} image{'s' if len(to_push) != 1 else ''}.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2 or argv[1] not in {"build", "warn-stale"}:
-        print("Usage: python tools/ci/image_state.py <build|warn-stale>", file=sys.stderr)
+    if len(argv) != 2 or argv[1] not in {"build", "warn-stale", "push"}:
+        print(
+            "Usage: python tools/ci/image_state.py <build|warn-stale|push>",
+            file=sys.stderr,
+        )
         return 2
     if argv[1] == "build":
         return build()
+    if argv[1] == "push":
+        return push()
     return warn_stale()
 
 

@@ -73,3 +73,54 @@ def test_build_rebuilds_only_stale_images(monkeypatch) -> None:
     assert len(calls) == 1
     assert "img-booking:latest" in calls[0]
     assert "img-web:latest" not in calls[0]
+
+
+def test_push_skips_images_matching_remote_label(monkeypatch) -> None:
+    same_spec = image_state.ImageSpec(
+        "booking", "img-booking:latest", "services/booking", "services/booking/Dockerfile", "services/booking"
+    )
+    changed_spec = image_state.ImageSpec(
+        "web", "img-web:latest", "web", "web/Dockerfile", "web"
+    )
+    fake_spec = image_state.ImageSpec(
+        "fake-payment-provider",
+        "nafapass-fake-payment-provider:latest",
+        ".",
+        "tools/fake_payment_provider/Dockerfile",
+        "tools/fake_payment_provider",
+    )
+    pushed: list[str] = []
+    remote = {"img-booking:latest": "new-hash", "img-web:latest": "old-hash"}
+
+    monkeypatch.setattr(
+        image_state, "image_specs", lambda: [same_spec, changed_spec, fake_spec]
+    )
+    monkeypatch.setattr(image_state, "_image_label", lambda _image: (True, "new-hash"))
+    monkeypatch.setattr(image_state, "source_hash", lambda _root: "new-hash")
+    monkeypatch.setattr(image_state, "_remote_label", lambda image: remote[image])
+    monkeypatch.setattr(
+        image_state,
+        "_push_image",
+        lambda image: pushed.append(image) or 0,
+    )
+
+    assert image_state.push() == 0
+    assert pushed == ["img-web:latest"]
+
+
+def test_push_refuses_stale_local_images(monkeypatch) -> None:
+    spec = image_state.ImageSpec(
+        "booking", "img-booking:latest", "services/booking", "services/booking/Dockerfile", "services/booking"
+    )
+    pushed: list[str] = []
+    monkeypatch.setattr(image_state, "image_specs", lambda: [spec])
+    monkeypatch.setattr(image_state, "_image_label", lambda _image: (True, "old-hash"))
+    monkeypatch.setattr(image_state, "source_hash", lambda _root: "new-hash")
+    monkeypatch.setattr(
+        image_state,
+        "_push_image",
+        lambda image: pushed.append(image) or 0,
+    )
+
+    assert image_state.push() == 1
+    assert pushed == []
