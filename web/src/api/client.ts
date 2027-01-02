@@ -1,9 +1,12 @@
 import { getGuestToken, getSessionToken } from './auth';
 import { MockHttpError, mockRequest } from './mocks';
 import type {
+  AdminDirectory,
+  AdminOverview,
   CheckInResponse,
   Deposit,
   Event,
+  EventBooking,
   EventDraft,
   EventMoney,
   GateDashboard,
@@ -13,6 +16,10 @@ import type {
   Order,
   OrderTickets,
   Organisation,
+  OrganisationMember,
+  OrganisationSettings,
+  OrganiserApplication,
+  OrganiserOverview,
   OrganiserStats,
   Payment,
   PaymentProvider,
@@ -23,6 +30,7 @@ import type {
   StaffMember,
   TicketType,
   TicketTypeUpdate,
+  UserProfile,
 } from './types';
 
 export class ApiError extends Error {
@@ -208,6 +216,24 @@ export const getOrganiserStats = (eventId: string) =>
     token: tokenOption('session'),
   });
 
+export const getOrganiserOverview = () =>
+  request<OrganiserOverview>('/api/v1/events/organiser/overview', {
+    token: tokenOption('session'),
+  });
+
+export const listEventBookings = (eventId: string, q?: string) =>
+  request<{ items: EventBooking[] }>(
+    `/api/v1/events/organiser/events/${eventId}/bookings`,
+    { query: { q }, token: tokenOption('session') },
+  ).then((r) => r.items ?? []);
+
+export const postponeEvent = (eventId: string, starts_at: string, ends_at: string) =>
+  request<Event>(`/api/v1/events/events/${eventId}/postpone`, {
+    method: 'POST',
+    body: { starts_at, ends_at },
+    token: tokenOption('session'),
+  });
+
 export const listEventStaff = (eventId: string) =>
   request<{ items: StaffMember[] }>(`/api/v1/events/events/${eventId}/staff`, {
     token: tokenOption('session'),
@@ -286,10 +312,14 @@ export const adminListOrganisers = (status = 'pending') =>
     token: tokenOption('session'),
   }).then((r) => r.items ?? []);
 
-export const adminDecideOrganiser = (orgId: string, decision: 'approve' | 'reject') =>
+export const adminDecideOrganiser = (
+  orgId: string,
+  decision: 'approve' | 'reject',
+  reason?: string,
+) =>
   request<void>('/api/v1/identity/admin/organisers/approve', {
     method: 'POST',
-    body: { org_id: orgId, decision },
+    body: { org_id: orgId, decision, ...(reason ? { reason } : {}) },
     token: tokenOption('session'),
   });
 
@@ -297,6 +327,53 @@ export const listOrganisations = () =>
   request<{ items: Organisation[] }>('/api/v1/identity/organisations', {
     token: tokenOption('session'),
   }).then((r) => r.items ?? []);
+
+export const getProfile = () =>
+  request<UserProfile>('/api/v1/identity/me', { token: tokenOption('session') });
+
+export const createOrganisation = (name: string) =>
+  request<Organisation>('/api/v1/identity/organisations', {
+    method: 'POST',
+    body: { name },
+    token: tokenOption('session'),
+  });
+
+export const getOrganiserApplication = () =>
+  request<OrganiserApplication>('/api/v1/identity/organiser/application', {
+    token: tokenOption('session'),
+  });
+
+export const listOrgMembers = (orgId: string) =>
+  request<{ items: OrganisationMember[] }>(
+    `/api/v1/identity/organisations/${orgId}/members`,
+    { token: tokenOption('session') },
+  ).then((r) => r.items ?? []);
+
+export const addOrgMember = (orgId: string, userId: string, role: string) =>
+  request<void>(`/api/v1/identity/organisations/${orgId}/members`, {
+    method: 'POST',
+    body: { user_id: userId, role },
+    token: tokenOption('session'),
+  });
+
+export const removeOrgMember = (orgId: string, userId: string) =>
+  request<void>(`/api/v1/identity/organisations/${orgId}/members`, {
+    method: 'DELETE',
+    body: { user_id: userId },
+    token: tokenOption('session'),
+  });
+
+export const getOrganisationSettings = (orgId: string) =>
+  request<OrganisationSettings>(`/api/v1/identity/organisations/${orgId}/settings`, {
+    token: tokenOption('session'),
+  });
+
+export const updateOrganisationSettings = (orgId: string, body: { name: string }) =>
+  request<OrganisationSettings>(`/api/v1/identity/organisations/${orgId}/settings`, {
+    method: 'PATCH',
+    body,
+    token: tokenOption('session'),
+  });
 
 // Booking
 export const placeHold = (body: HoldRequest) =>
@@ -336,6 +413,11 @@ export const getOrderTickets = (orderId: string, signedToken?: string) =>
     query: { token: signedToken },
     token: tokenOption('auto'),
   });
+
+export const findMyTickets = () =>
+  request<{ items: OrderTickets[] }>('/api/v1/ticketing/tickets/find', {
+    token: tokenOption('guest'),
+  }).then((r) => r.items ?? []);
 
 export const checkInTicket = (body: { code: string; event_id: string }, idempotencyKey: string) =>
   request<CheckInResponse>('/api/v1/ticketing/check-in', {
@@ -448,5 +530,21 @@ export const payDeposit = (
 
 export const getEventMoney = (eventId: string) =>
   request<EventMoney>(`/api/v1/billing/events/${eventId}/money`, {
+    token: tokenOption('session'),
+  });
+
+export const listEventRefunds = (eventId: string) =>
+  request<Refund[]>(`/api/v1/billing/events/${eventId}/refunds`, {
+    token: tokenOption('session'),
+  }).then((items) => items ?? []);
+
+export const getAdminOverview = () =>
+  request<AdminOverview>('/api/v1/admin/overview', {
+    token: tokenOption('session'),
+  });
+
+export const searchAdminDirectory = (q?: string) =>
+  request<AdminDirectory>('/api/v1/admin/users-events', {
+    query: { q },
     token: tokenOption('session'),
   });
