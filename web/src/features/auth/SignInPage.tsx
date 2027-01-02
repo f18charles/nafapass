@@ -1,8 +1,8 @@
 import { useForm } from 'react-hook-form';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ApiError, signIn } from '../../api/client';
-import { setSessionToken } from '../../api/auth';
+import { getRoleHome, getSessionRole, setSessionToken } from '../../api/auth';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { ErrorState, PageTitle } from '../../components/States';
@@ -15,6 +15,8 @@ interface Form {
 
 export function SignInPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = (location.state as { returnTo?: string } | null)?.returnTo;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -36,7 +38,7 @@ export function SignInPage() {
         return;
       }
       setSessionToken(response.session_token);
-      navigate('/account/orders', { replace: true });
+      navigate(returnTo || getRoleHome(getSessionRole()), { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 403) {

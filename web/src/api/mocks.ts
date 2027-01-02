@@ -48,6 +48,100 @@ const uuid = () =>
     ? crypto.randomUUID()
     : '00000000-0000-4000-8000-' + Math.random().toString(16).slice(2, 14).padStart(12, '0');
 
+export type MockOrgRole = 'owner' | 'organiser' | 'staff';
+
+export interface MockAccount {
+  user_id: string;
+  email: string;
+  name: string;
+  is_admin: boolean;
+  org_id?: string;
+  org_role?: MockOrgRole;
+}
+
+export const MOCK_ACCOUNTS: MockAccount[] = [
+  {
+    user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+    email: 'buyer@nafapass.test',
+    name: 'Wanjiku Kamau',
+    is_admin: false,
+  },
+  {
+    user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+    email: 'owner@nafapass.test',
+    name: 'Njoroge Mwangi',
+    is_admin: false,
+    org_id: '55555555-5555-4555-8555-555555555556',
+    org_role: 'owner',
+  },
+  {
+    user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+    email: 'manager@nafapass.test',
+    name: 'Amina Hassan',
+    is_admin: false,
+    org_id: '55555555-5555-4555-8555-555555555556',
+    org_role: 'organiser',
+  },
+  {
+    user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4',
+    email: 'gate@nafapass.test',
+    name: 'Brian Otieno',
+    is_admin: false,
+    org_id: '55555555-5555-4555-8555-555555555556',
+    org_role: 'staff',
+  },
+  {
+    user_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5',
+    email: 'admin@nafapass.test',
+    name: 'Platform Admin',
+    is_admin: true,
+  },
+];
+
+function encodeBase64Url(value: string): string {
+  const encoded =
+    typeof btoa === 'function' ? btoa(value) : Buffer.from(value, 'utf8').toString('base64');
+  return encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64Url(value: string): string {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return typeof atob === 'function'
+    ? atob(padded)
+    : Buffer.from(padded, 'base64').toString('utf8');
+}
+
+function mockJwt(claims: Record<string, unknown>): string {
+  return [
+    encodeBase64Url(JSON.stringify({ alg: 'none', typ: 'JWT' })),
+    encodeBase64Url(JSON.stringify(claims)),
+    'mock',
+  ].join('.');
+}
+
+interface MockTokenClaims {
+  sub?: string;
+  kind?: string;
+  org_id?: string;
+  role?: MockOrgRole;
+  admin?: boolean;
+  email?: string;
+  phone?: string;
+  exp?: number;
+}
+
+function tokenClaims(token?: string | null): MockTokenClaims | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    return JSON.parse(decodeBase64Url(parts[1])) as MockTokenClaims;
+  } catch {
+    return null;
+  }
+}
+
 const state = createMockState();
 
 function createMockState() {
@@ -125,6 +219,12 @@ function createMockState() {
       status: 'pending',
       created_at: future(-120),
     },
+    {
+      org_id: '55555555-5555-4555-8555-555555555556',
+      name: 'Kwetu Sound Collective',
+      status: 'approved',
+      created_at: future(-240),
+    },
   ];
   const refunds: Refund[] = [
     {
@@ -175,6 +275,7 @@ function createMockState() {
     tickets,
     staff,
     organisers,
+    accounts: MOCK_ACCOUNTS,
     refunds,
     payouts,
     deposits,
@@ -198,6 +299,8 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   const { method, path, query = {}, body, token } = req;
   const authed = Boolean(token);
   const authenticated = authed && !token?.startsWith('guest');
+  const claims = tokenClaims(token);
+  const isAdmin = claims?.admin === true;
 
   if (method === 'GET' && path === '/api/v1/events/events') {
     const q = (query.q || '').toLowerCase();
@@ -365,9 +468,22 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   }
   if (method === 'POST' && path === '/api/v1/identity/sign-in') {
     if (body.password === 'wrong') fail(401, 'identity.invalid_credentials', 'bad credentials');
+    const email = String(body.email || '').trim().toLowerCase();
+    const account = state.accounts.find((candidate) => candidate.email === email);
+    const expiresAt = future(15);
+    const token = mockJwt({
+      sub: account?.user_id || uuid(),
+      kind: 'session',
+      sid: uuid(),
+      email: account?.email || email,
+      ...(account?.org_id ? { org_id: account.org_id } : {}),
+      ...(account?.org_role ? { role: account.org_role } : {}),
+      ...(account?.is_admin ? { admin: true } : {}),
+      exp: Math.floor(new Date(expiresAt).getTime() / 1000),
+    });
     return {
       status: 200,
-      body: { session_token: 'mock-session-token', expires_at: future(15) },
+      body: { session_token: token, expires_at: expiresAt },
     };
   }
   if (method === 'POST' && path === '/api/v1/identity/password-reset') {
@@ -387,7 +503,7 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
     };
   }
   if (method === 'GET' && path === '/api/v1/identity/admin/organisers') {
-    if (!authenticated) fail(403, 'identity.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'identity.forbidden', 'admin role required');
     const status = query.status || 'pending';
     return {
       status: 200,
@@ -395,7 +511,7 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
     };
   }
   if (method === 'POST' && path === '/api/v1/identity/admin/organisers/approve') {
-    if (!authenticated) fail(403, 'identity.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'identity.forbidden', 'admin role required');
     const org = state.organisers.find((o) => o.org_id === body.org_id);
     if (!org) fail(404, 'identity.org_not_found', 'organisation not found');
     org!.status = body.decision === 'approve' ? 'approved' : 'rejected';
@@ -565,11 +681,11 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
     return { status: 200, body: payment };
   }
   if (method === 'GET' && path === '/api/v1/billing/refunds/admin') {
-    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'billing.forbidden', 'admin role required');
     return { status: 200, body: state.refunds };
   }
   if (method === 'POST' && path === '/api/v1/billing/refunds') {
-    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'billing.forbidden', 'admin role required');
     const refund: Refund = {
       id: uuid(),
       order_id: body.order_id,
@@ -582,19 +698,19 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   }
   m = match(path, /^\/api\/v1\/billing\/refunds\/([^/]+)\/retry$/);
   if (m && method === 'POST') {
-    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'billing.forbidden', 'admin role required');
     const refund = state.refunds.find((r) => r.id === m![1]);
     if (!refund) fail(404, 'billing.refund_not_found', 'refund not found');
     refund!.status = 'pending';
     return { status: 200, body: refund };
   }
   if (method === 'GET' && path === '/api/v1/billing/payouts') {
-    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'billing.forbidden', 'admin role required');
     return { status: 200, body: state.payouts };
   }
   m = match(path, /^\/api\/v1\/billing\/payouts\/([^/]+)\/approve$/);
   if (m && method === 'POST') {
-    if (!authenticated) fail(403, 'billing.forbidden', 'admin role required');
+    if (!isAdmin) fail(403, 'billing.forbidden', 'admin role required');
     const payout = state.payouts.find((p) => p.id === m![1]);
     if (!payout) fail(404, 'billing.payout_not_found', 'payout not found');
     payout!.status = 'approved';

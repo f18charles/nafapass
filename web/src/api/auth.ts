@@ -43,17 +43,80 @@ export function clearGuestToken(): void {
   emit();
 }
 
-export function getSessionOrgId(): string | null {
-  const token = getSessionToken();
+export type OrgRole = 'owner' | 'organiser' | 'staff';
+export type AppRole = 'customer' | 'organiser' | 'event_manager' | 'gate' | 'admin';
+
+interface SessionClaims {
+  sub?: string;
+  kind?: string;
+  org_id?: string;
+  role?: OrgRole;
+  admin?: boolean;
+  email?: string;
+  phone?: string;
+  exp?: number;
+}
+
+function decodeSessionClaims(token: string | null): SessionClaims | null {
   if (!token) return null;
   try {
     const payload = token.split('.')[1];
     if (!payload) return null;
     const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const decoded = JSON.parse(atob(normalized));
-    return typeof decoded.org_id === 'string' ? decoded.org_id : null;
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const decoded = JSON.parse(atob(padded)) as SessionClaims;
+    return typeof decoded === 'object' && decoded !== null ? decoded : null;
   } catch {
     return null;
+  }
+}
+
+export function getSessionOrgId(): string | null {
+  const claims = decodeSessionClaims(getSessionToken());
+  return typeof claims?.org_id === 'string' ? claims.org_id : null;
+}
+
+export function getSessionUserId(): string | null {
+  const claims = decodeSessionClaims(getSessionToken());
+  return typeof claims?.sub === 'string' ? claims.sub : null;
+}
+
+export function getSessionEmail(): string | null {
+  const claims = decodeSessionClaims(getSessionToken());
+  return typeof claims?.email === 'string' ? claims.email : null;
+}
+
+export function getSessionRole(): AppRole | null {
+  const token = getSessionToken();
+  if (!token) return null;
+  const claims = decodeSessionClaims(token);
+  if (!claims) return null;
+  if (claims.admin === true) return 'admin';
+  switch (claims.role) {
+    case 'owner':
+      return 'organiser';
+    case 'organiser':
+      return 'event_manager';
+    case 'staff':
+      return 'gate';
+    default:
+      return 'customer';
+  }
+}
+
+export function getRoleHome(role: AppRole | null): string {
+  switch (role) {
+    case 'organiser':
+    case 'event_manager':
+      return '/organise';
+    case 'gate':
+      return '/gate';
+    case 'admin':
+      return '/admin';
+    case 'customer':
+      return '/account/orders';
+    default:
+      return '/';
   }
 }
 
@@ -63,4 +126,12 @@ export function useSessionToken(): string | null {
 
 export function useGuestToken(): string | null {
   return useSyncExternalStore(subscribe, getGuestToken, () => null);
+}
+
+export function useSessionRole(): AppRole | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => getSessionRole(),
+    () => null,
+  );
 }
