@@ -114,4 +114,34 @@ describe('browse screens', () => {
     await waitFor(() => expect(screen.getByText('Could not load events')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
+
+  it('filters events by price and venue client-side', async () => {
+    vi.mocked(client.listEvents).mockResolvedValueOnce([
+      {
+        ...event,
+        id: 'event-free',
+        name: 'Free Show',
+        venue_name: 'Main Hall',
+        starting_price_cents: 0,
+      } as never,
+      {
+        ...event,
+        id: 'event-paid',
+        name: 'Paid Show',
+        venue_name: 'Studio',
+        starting_price_cents: 100000,
+      } as never,
+    ]);
+    renderPage(<EventListPage />, '/');
+    expect(await screen.findByText('Free Show')).toBeInTheDocument();
+    expect(screen.getByText('Paid Show')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Price'), { target: { value: 'free' } });
+    expect(screen.getByText('Free Show')).toBeInTheDocument();
+    expect(screen.queryByText('Paid Show')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Price'), { target: { value: 'all' } });
+    fireEvent.change(screen.getByLabelText('Venue'), { target: { value: 'Studio' } });
+    expect(screen.queryByText('Free Show')).not.toBeInTheDocument();
+    expect(screen.getByText('Paid Show')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Find my ticket' })).toBeInTheDocument();
+  });
 });

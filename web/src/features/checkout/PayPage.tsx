@@ -330,6 +330,9 @@ export function PayPage() {
           </Button>
         </form>
       )}
+      <p className="text-sm text-ink-muted">
+        <Link to={`/events/${eventId}`}>Back to event</Link>
+      </p>
     </div>
   );
 }

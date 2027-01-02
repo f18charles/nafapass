@@ -11,6 +11,8 @@ import { SignInPage } from '../features/auth/SignInPage';
 import { RegisterPage } from '../features/auth/RegisterPage';
 import { ResetPage } from '../features/auth/ResetPage';
 import { OrdersPage } from '../features/accounts/OrdersPage';
+import { FindTicketPage } from '../features/accounts/FindTicketPage';
+import { ProfilePage } from '../features/accounts/ProfilePage';
 import { PublicLayout, RoleLayout } from './layouts';
 import { RequireRole } from './RequireRole';
 
@@ -155,11 +157,29 @@ export function AppRouter() {
             }
           />
           <Route
+            path="/find-ticket"
+            element={
+              <Public>
+                <FindTicketPage />
+              </Public>
+            }
+          />
+          <Route
             path="/account/orders"
             element={
               <RequireRole roles={['customer']}>
                 <Public>
                   <OrdersPage />
+                </Public>
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/account"
+            element={
+              <RequireRole roles={['customer', 'organiser', 'event_manager', 'gate', 'admin']}>
+                <Public>
+                  <ProfilePage />
                 </Public>
               </RequireRole>
             }
