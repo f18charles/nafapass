@@ -1,6 +1,6 @@
 # Web Soko Royal theme and all-pages plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Finish the Soko Royal theme on `web/`, then build the missing NafaPass pages and role access with mock data where no API exists.
 
@@ -50,7 +50,7 @@
 - [x] Update `frontend_spec.md` design tokens and rules.
 - [x] Delete rogue plan file.
 - [x] Run typecheck, lint, tests, build.
-- [ ] Show event page to developer before continuing.
+- [x] Show event page to developer before continuing.
 
 ### Task 2: Mock identity roles and session helpers
 
@@ -70,44 +70,44 @@
 
 ### Task 3: Shared auth, header and routing
 
-- [ ] Create RequireRole guard: signed-out goes to `/sign-in` with return path; wrong role shows "No access".
-- [ ] Make header links depend on signed-in role.
-- [ ] Register all missing routes.
-- [ ] Add shared "No access" state and "Not found" route.
+- [x] Create RequireRole guard: signed-out goes to `/sign-in` with return path; wrong role shows "No access".
+- [x] Make header links depend on signed-in role.
+- [x] Register all missing routes.
+- [x] Add shared "No access" state and "Not found" route.
 
 ### Task 4: Customer pages 1-11
 
-- [ ] 1 Events (`/`): add filters, link to 10.
-- [ ] 10 Find my ticket (`/find-ticket`): phone verification and mock lookup.
-- [ ] 11 Profile (`/account`): profile from mock session.
-- [ ] 7 Register: email verification step.
-- [ ] 5 Tickets: audit invoice and refund status.
-- [ ] Reuse and audit 2, 3, 4, 6, 8, 9.
+- [x] 1 Events (`/`): add filters, link to 10.
+- [x] 10 Find my ticket (`/find-ticket`): phone verification and mock lookup.
+- [x] 11 Profile (`/account`): profile from mock session.
+- [x] 7 Register: email verification step.
+- [x] 5 Tickets: audit invoice and refund status.
+- [x] Reuse and audit 2, 3, 4, 6, 8, 9.
 
 ### Task 5: Gate pages 21-22
 
-- [ ] 21 My events (`/gate`): assigned events.
-- [ ] 22 Scanner (`/gate/:eventId`): audit four results and admitted count.
+- [x] 21 My events (`/gate`): assigned events.
+- [x] 22 Scanner (`/gate/:eventId`): audit four results and admitted count.
 
 ### Task 6: Organiser pages 12-20
 
-- [ ] 12 Apply (`/organise/apply`): form and status.
-- [ ] 16 Bookings (`/organise/events/:id/bookings`): search and view.
-- [ ] 19 Team (`/organise/team`): event managers and events.
-- [ ] 20 Settings (`/organise/settings`): organisation details.
-- [ ] Reuse and audit 13, 14, 15, 17, 18.
-- [ ] Enforce event manager limits on 14, 18, 19, 20.
+- [x] 12 Apply (`/organise/apply`): form and status.
+- [x] 16 Bookings (`/organise/events/:id/bookings`): search and view.
+- [x] 19 Team (`/organise/team`): event managers and events.
+- [x] 20 Settings (`/organise/settings`): organisation details.
+- [x] Reuse and audit 13, 14, 15, 17, 18.
+- [x] Enforce event manager limits on 14, 18, 19, 20.
 
 ### Task 7: Admin pages 23-27
 
-- [ ] 23 Overview (`/admin`): totals and action items.
-- [ ] 27 Users and events (`/admin/users`): search and view.
-- [ ] Reuse and audit 24, 25, 26; add reject reason and confirm dialogs.
+- [x] 23 Overview (`/admin`): totals and action items.
+- [x] 27 Users and events (`/admin/users`): search and view.
+- [x] Reuse and audit 24, 25, 26; add reject reason and confirm dialogs.
 
 ### Task 8: Finish
 
-- [ ] Audit loading, empty and error states plus back links on every page.
-- [ ] Audit confirm before cancel, refund and payout.
-- [ ] Add tests for new behaviour and failure cases.
-- [ ] Run typecheck, lint, tests and build.
-- [ ] Update docs and list every mock in the final report.
+- [x] Audit loading, empty and error states plus back links on every page.
+- [x] Audit confirm before cancel, refund and payout.
+- [x] Add tests for new behaviour and failure cases.
+- [x] Run typecheck, lint, tests and build.
+- [x] Update docs and list every mock in the final report.
