@@ -166,6 +166,14 @@ export function GateScanPage() {
         </div>
       </div>
 
+      {dashboard.isError ? (
+        <ErrorState
+          title="Could not load admitted count"
+          message={dashboard.error instanceof Error ? dashboard.error.message : 'Try again.'}
+          onRetry={() => void dashboard.refetch()}
+        />
+      ) : null}
+
       <div className="overflow-hidden rounded-xl border-2 border-ink bg-ink">
         <video
           ref={videoRef}

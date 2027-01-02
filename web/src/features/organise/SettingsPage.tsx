@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ApiError, getOrganisationSettings, updateOrganisationSettings } from '../../api/client';
 import { getSessionOrgId } from '../../api/auth';
 import { Button } from '../../components/Button';
@@ -14,14 +14,11 @@ export function SettingsPage() {
     queryFn: () => getOrganisationSettings(orgId!),
     enabled: Boolean(orgId),
   });
-  const [name, setName] = useState('');
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (settings.data) setName(settings.data.name);
-  }, [settings.data]);
+  const name = nameDraft ?? settings.data?.name ?? '';
 
   async function save() {
     if (!orgId) return;
@@ -30,6 +27,7 @@ export function SettingsPage() {
     setMessage(null);
     try {
       await updateOrganisationSettings(orgId, { name: name.trim() });
+      setNameDraft(null);
       setMessage('Organisation details saved.');
       await queryClient.invalidateQueries({ queryKey: ['org-settings', orgId] });
     } catch (err) {
@@ -87,7 +85,7 @@ export function SettingsPage() {
             <TextField
               label="Organisation name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setNameDraft(event.target.value)}
             />
             <Button type="submit" fullWidth loading={busy}>
               Save changes
