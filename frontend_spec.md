@@ -8,28 +8,32 @@ One React and TypeScript app in `web/`, styled with Tailwind CSS, serving buyers
 
 ## Design rules
 
-- Light background, bold blocks of colour. The energy comes from large type, solid blue headers and marigold highlights.
-- Flat, solid colours only. No gradients (including the striped header band), glows or shadows used as decoration.
+- Soko Royal theme: warm linen background, royal purple lead, warm orange and deep green accents. The energy comes from large type and solid lead blocks.
+- Flat, solid colours only. No gradients, glows or shadows used as decoration.
+- Kitenge wax-print patterns (AnkaraBand and AnkaraFrame) frame headers and cards. Forms, tables, prices and QR codes stay on plain white surfaces.
 - No glowing or decorative pills. A label appears only when it carries information, such as *Sold out*.
 - No filler subtitles or slogans. Every line helps someone decide or act.
 - One main button per screen, full width on phones.
 - Status always uses words and an icon as well as colour.
-- Phone first. The Ankara scrolling background is a later iteration.
+- Phone first.
 
 ## Colours
 
 | Token | Hex | Use | Text on it |
 | --- | --- | --- | --- |
-| `ink` | `#14213D` | Text, headers, ticket stub top | White |
-| `action` | `#3346C8` | Buttons, links, hero blocks, focus ring | White |
-| `marigold` | `#F2A900` | Highlights, hold timer, *Already used*, warnings | Ink only |
-| `success` | `#0B6E4F` | *Admitted*, payment confirmed | White |
+| `ink` | `#261830` | Text, headers, ticket stub top | White |
+| `lead` | `#5A228B` | Buttons, links, hero blocks, focus ring | White |
+| `lead-hover` | `#45186C` | Lead hover state | White |
+| `accent` | `#B94A11` | Highlights, warnings | White |
+| `accent-alt` | `#14633E` | Success, *Admitted*, payment confirmed | White |
 | `danger` | `#B3261E` | *Not valid*, errors, destructive actions | White |
-| `page` | `#F4F6FA` | Page background | Ink |
+| `marigold` | `#F2A900` | Hold timer, *Already used*, warnings | Ink only |
+| `canvas` | `#FBF6EF` | Page background | Ink |
 | `surface` | `#FFFFFF` | Cards, inputs, QR area | Ink |
-| `muted` | `#4A5570` | Secondary text |  |
-| `line` | `#D5DAE6` | Dividers |  |
-| `field` | `#6B7590` | Input borders |  |
+| `surface-alt` | `#EFE3D5` | Alternate surface | Ink |
+| `ink-muted` | `#5A4A63` | Secondary text |  |
+| `line` | `#D6C3B3` | Dividers |  |
+| `line-strong` | `#6F5B69` | Input borders |  |
 
 Never use marigold as text on a light background. Green and red are never decoration.
 
@@ -41,25 +45,39 @@ Using Tailwind CSS v4, define the tokens once:
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #14213D;
-  --color-action: #3346C8;
+  --color-canvas: #FBF6EF;
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #EFE3D5;
+  --color-line: #D6C3B3;
+  --color-line-strong: #6F5B69;
+  --color-ink: #261830;
+  --color-ink-muted: #5A4A63;
+  --color-lead: #5A228B;
+  --color-on-lead: #FFFFFF;
+  --color-lead-hover: #45186C;
+  --color-accent: #B94A11;
+  --color-on-accent: #FFFFFF;
+  --color-accent-alt: #14633E;
+  --color-on-accent-alt: #FFFFFF;
+  --color-danger: #B3261E;
+  --color-on-danger: #FFFFFF;
   --color-marigold: #F2A900;
   --color-success: #0B6E4F;
-  --color-danger: #B3261E;
-  --color-page: #F4F6FA;
-  --color-muted: #4A5570;
-  --color-line: #D5DAE6;
-  --color-field: #6B7590;
-  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
-  --font-sans: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Manrope", system-ui, sans-serif;
+  --font-mono: "Space Mono", monospace;
+  --radius-card: 18px;
+  --radius-btn: 12px;
+  --radius-input: 12px;
+  --radius-badge: 8px;
 }
 ```
 
 Use white for `surface`. Components use these names, never raw hex.
 
-**Type:** page title `text-3xl font-display font-extrabold`; section title `text-xl font-display font-bold`; body `text-base`; help text `text-sm text-muted`.
+**Type:** page title `text-3xl font-display font-extrabold`; section title `text-xl font-display font-bold`; body `text-base`; help text `text-sm text-ink-muted`; codes and prices may use `font-mono`.
 
-**Shape and spacing:** 16px page padding, 8px corners on controls, 12px on cards and tickets, controls at least 48px high.
+**Shape and spacing:** 16px page padding, 12px corners on controls, 18px on cards, 8px on badges, controls at least 48px high.
 
 ## Components
 
@@ -70,10 +88,11 @@ Use white for `surface`. Components use these names, never raw hex.
 | `EventCard` | Title, date, venue, starting price, *Sold out* or *Cancelled* |
 | `QuantityStepper` | Stops at the per-ID limit and remaining stock, and says why |
 | `HoldTimer` | Marigold bar with time left from the server’s expiry time |
-| `TicketStub` | Blue or ink top, tear line, QR on white, readable code, *1 of 4* |
+| `TicketStub` | Lead or ink top, tear line, QR on white, readable code, *1 of 4* |
 | `ScanResult` | Full screen: admitted, already used, not valid, or could not check |
 | `ConfirmDialog` | Names the action and its effect, used for cancel and refund |
 | `DataTable` | Becomes stacked rows on phones |
+| `AnkaraBand`, `AnkaraFrame` | Kitenge wax-print header band and card frame |
 | `Empty`, `Error`, `Loading` | Say what happened and offer the next step |
 
 ## Screens
@@ -183,4 +202,4 @@ Proposed libraries, to approve before adding: React Router, TanStack Query, Reac
 4. Gate scanning
 5. Organiser screens
 6. Admin screens
-7. Ankara background iteration
+7. Ankara pattern frames and bands
