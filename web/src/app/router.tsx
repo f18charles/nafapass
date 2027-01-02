@@ -71,6 +71,16 @@ const SettingsPage = lazy(() =>
     default: module.SettingsPage,
   })),
 );
+const AdminOverviewPage = lazy(() =>
+  import('../features/admin/AdminOverviewPage').then((module) => ({
+    default: module.AdminOverviewPage,
+  })),
+);
+const AdminUsersPage = lazy(() =>
+  import('../features/admin/AdminUsersPage').then((module) => ({
+    default: module.AdminUsersPage,
+  })),
+);
 const AdminOrganisersPage = lazy(() =>
   import('../features/admin/AdminOrganisersPage').then((module) => ({
     default: module.AdminOrganisersPage,
@@ -289,6 +299,22 @@ export function AppRouter() {
             element={
               <Role title="Gate" roles={['gate']}>
                 <GateScanPage />
+              </Role>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <Role title="Admin" roles={['admin']}>
+                <AdminOverviewPage />
+              </Role>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <Role title="Admin" roles={['admin']}>
+                <AdminUsersPage />
               </Role>
             }
           />

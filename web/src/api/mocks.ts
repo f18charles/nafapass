@@ -888,6 +888,9 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   }
   if (method === 'POST' && path === '/api/v1/identity/admin/organisers/approve') {
     if (!isAdmin) fail(403, 'identity.forbidden', 'admin role required');
+    if (body.decision === 'reject' && !String(body.reason || '').trim()) {
+      fail(400, 'identity.invalid_request', 'rejection reason required');
+    }
     const org = state.organisers.find((o) => o.org_id === body.org_id);
     if (!org) fail(404, 'identity.org_not_found', 'organisation not found');
     org!.status = body.decision === 'approve' ? 'approved' : 'rejected';
