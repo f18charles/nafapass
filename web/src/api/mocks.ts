@@ -366,6 +366,18 @@ function isManagerAssigned(userId: string | undefined, eventId: string): boolean
   return Boolean(userId && (state.managerEvents[userId] || []).includes(eventId));
 }
 
+function canManageEvent(
+  claims: MockTokenClaims | null,
+  orgRole: MockOrgRole | undefined,
+  isAdmin: boolean,
+  eventId: string,
+): boolean {
+  if (isAdmin) return true;
+  if (orgRole === 'owner') return true;
+  if (orgRole === 'organiser') return isManagerAssigned(claims?.sub, eventId);
+  return false;
+}
+
 function computeEventStats(eventId: string) {
   const types = state.ticketTypes[eventId] || [];
   const capacity = types.reduce((sum, t) => sum + t.capacity, 0);
@@ -586,7 +598,10 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
     if (!event) fail(404, 'events.not_found', 'event not found');
     if (method === 'GET') return { status: 200, body: event };
     if (method === 'PATCH') {
-      if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+      if (!authenticated) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+      if (!canManageEvent(claims, orgRole, isAdmin, m![1])) {
+        fail(403, 'events.forbidden', 'event management role required');
+      }
       Object.assign(event, { ...body, version: (event.version || 1) + 1 });
       return { status: 200, body: event };
     }
@@ -638,7 +653,10 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
 
   m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/publish$/);
   if (m && method === 'POST') {
-    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!authenticated) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!canManageEvent(claims, orgRole, isAdmin, m![1])) {
+      fail(403, 'events.forbidden', 'event management role required');
+    }
     const event = state.events.find((e) => e.id === m![1]);
     if (!event) fail(404, 'events.not_found', 'event not found');
     event!.status = 'published';
@@ -677,7 +695,10 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
 
   m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/staff$/);
   if (m) {
-    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!authenticated) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!canManageEvent(claims, orgRole, isAdmin, m![1])) {
+      fail(403, 'events.forbidden', 'event management role required');
+    }
     const list = (state.staff[m![1]] ||= []);
     if (method === 'GET') {
       return { status: 200, body: { items: list.map((user_id) => ({ user_id })) } };
@@ -690,7 +711,10 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
 
   m = match(path, /^\/api\/v1\/events\/events\/([^/]+)\/staff\/([^/]+)$/);
   if (m && method === 'DELETE') {
-    if (!authed) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!authenticated) fail(401, 'events.unauthenticated', 'missing or invalid bearer token');
+    if (!canManageEvent(claims, orgRole, isAdmin, m![1])) {
+      fail(403, 'events.forbidden', 'event management role required');
+    }
     state.staff[m[1]] = (state.staff[m[1]] || []).filter((id) => id !== m![2]);
     return { status: 204, body: null };
   }
@@ -904,6 +928,14 @@ export async function mockRequest(req: MockRequest): Promise<MockResponse> {
   // Booking
   if (method === 'POST' && path === '/api/v1/booking/holds') {
     if (!authed) fail(401, 'booking.unauthenticated', 'missing bearer token');
+    const event = state.events.find((item) => item.id === body.event_id);
+    const requested = (body.items as { quantity: number }[]).reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    );
+    if (event?.per_id_limit && requested > event.per_id_limit) {
+      fail(409, 'booking.id_limit_reached', 'per-ID ticket limit reached');
+    }
     const items = body.items.map((item: any) => {
       const type = (state.ticketTypes[body.event_id] || []).find((t) => t.id === item.ticket_type_id);
       if (!type) fail(400, 'booking.ticket_type_invalid', 'ticket type not found');
