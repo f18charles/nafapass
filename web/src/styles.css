@@ -1,36 +1,58 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-ink: #14213d;
-  --color-action: #3346c8;
+  /* Soko Royal — Kitenge Lotus & Beaded Vine */
+  --color-canvas: #fbf6ef;
+  --color-surface: #ffffff;
+  --color-surface-alt: #efe3d5;
+  --color-line: #d6c3b3;
+  --color-line-strong: #6f5b69;
+  --color-ink: #261830;
+  --color-ink-muted: #5a4a63;
+  --color-lead: #5a228b;
+  --color-on-lead: #ffffff;
+  --color-lead-hover: #45186c;
+  --color-accent: #b94a11;
+  --color-on-accent: #ffffff;
+  --color-accent-alt: #14633e;
+  --color-on-accent-alt: #ffffff;
+  --color-danger: #b3261e;
+  --color-on-danger: #ffffff;
   --color-marigold: #f2a900;
   --color-success: #0b6e4f;
-  --color-danger: #b3261e;
-  --color-page: #f4f6fa;
-  --color-muted: #4a5570;
-  --color-line: #d5dae6;
-  --color-field: #6b7590;
-  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-sans: 'Atkinson Hyperlegible', system-ui, sans-serif;
+
+  /* Pattern artwork colours (Kitenge) */
+  --color-pattern-plum: #44166b;
+  --color-pattern-orange: #df6912;
+  --color-pattern-gold: #f4b40d;
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'Space Mono', monospace;
+
+  --radius-card: 18px;
+  --radius-btn: 12px;
+  --radius-input: 12px;
+  --radius-badge: 8px;
 }
 
 @layer base {
   html {
-    background: var(--color-page);
+    background: var(--color-canvas);
     color: var(--color-ink);
-    font-family: var(--font-sans);
+    font-family: var(--font-body);
   }
 
   body {
     margin: 0;
     min-width: 320px;
     min-height: 100vh;
-    background: var(--color-page);
+    background: var(--color-canvas);
     color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 3px solid var(--color-action);
+    outline: 3px solid var(--color-lead);
     outline-offset: 2px;
   }
 
@@ -42,7 +64,7 @@
   }
 
   a {
-    color: var(--color-action);
+    color: var(--color-lead);
   }
 }
 
@@ -57,6 +79,6 @@
 
   .ticket-stub {
     break-inside: avoid;
-    border: 1px solid #14213d;
+    border: 1px solid var(--color-ink);
   }
 }
