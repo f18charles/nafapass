@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import {
   ApiError,
   getEventMoney,
   getOrganiserStats,
+  listEventRefunds,
   listPaymentProviders,
   payDeposit,
 } from '../../api/client';
@@ -41,6 +42,12 @@ export function MoneyPage() {
     queryKey: ['payment-providers'],
     queryFn: listPaymentProviders,
     staleTime: 60_000,
+  });
+  const refunds = useQuery({
+    queryKey: ['event-refunds', id],
+    queryFn: () => listEventRefunds(id),
+    enabled: Boolean(id),
+    retry: false,
   });
   const fakeEnabled = import.meta.env.VITE_ENABLE_FAKE_PAYMENT === 'true';
   const visibleProviders =
@@ -222,6 +229,37 @@ export function MoneyPage() {
           </p>
         )}
       </Section>
+
+      <Section title="Refunds">
+        {refunds.isLoading ? <Loading label="Loading refunds…" /> : null}
+        {refunds.isError ? (
+          <ErrorState
+            title="Could not load refunds"
+            message={refunds.error instanceof Error ? refunds.error.message : 'Try again.'}
+            onRetry={() => void refunds.refetch()}
+          />
+        ) : null}
+        {refunds.isSuccess && refunds.data.length === 0 ? (
+          <p className="text-base text-ink-muted">No refunds for this event.</p>
+        ) : null}
+        {refunds.isSuccess && refunds.data.length > 0 ? (
+          <ul className="space-y-2">
+            {refunds.data.map((refund) => (
+              <li key={refund.id} className="rounded-card border border-line bg-surface p-3">
+                <p className="text-base">
+                  Order <span className="font-mono text-sm">{refund.order_id}</span>
+                </p>
+                <p className="text-sm text-ink-muted">
+                  {refund.status} · {formatMoney(refund.amount_cents ?? 0)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
+      <p className="text-sm text-ink-muted">
+        <Link to={`/organise/events/${id}`}>Back to event dashboard</Link>
+      </p>
     </div>
   );
 }

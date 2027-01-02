@@ -6,9 +6,11 @@ import {
   cancelEvent,
   getEvent,
   getOrganiserStats,
+  postponeEvent,
   publishEvent,
   updateEvent,
 } from '../../api/client';
+import { useSessionRole } from '../../api/auth';
 import type { Event, OrganiserStats } from '../../api/types';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -61,15 +63,20 @@ function statusWords(status?: string): string {
 
 function EventManageContent({ event, stats }: { event: Event; stats: OrganiserStats }) {
   const queryClient = useQueryClient();
+  const role = useSessionRole();
+  const isOwner = role === 'organiser';
   const [name, setName] = useState(event.name || '');
   const [venue, setVenue] = useState(event.venue_name || '');
   const [startsAt, setStartsAt] = useState(event.starts_at || '');
   const [endsAt, setEndsAt] = useState(event.ends_at || '');
   const [perIdLimit, setPerIdLimit] = useState(String(event.per_id_limit ?? 4));
+  const [postponeStartsAt, setPostponeStartsAt] = useState(event.starts_at || '');
+  const [postponeEndsAt, setPostponeEndsAt] = useState(event.ends_at || '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmPostpone, setConfirmPostpone] = useState(false);
 
   async function refresh() {
     await Promise.all([
@@ -135,6 +142,23 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
     }
   }
 
+  async function confirmPostponeEvent() {
+    if (!event.id) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await postponeEvent(event.id, postponeStartsAt, postponeEndsAt);
+      setConfirmPostpone(false);
+      setMessage('Event postponed. Buyers keep their tickets.');
+      await refresh();
+    } catch (err) {
+      setConfirmPostpone(false);
+      setError(err instanceof ApiError ? err.message : 'Could not postpone the event.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const editable = event.status !== 'cancelled' && event.status !== 'completed';
 
   return (
@@ -165,12 +189,17 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
           <Stat label="Admitted" value={String(stats.admitted_count)} />
         </div>
         <div className="flex flex-wrap gap-4">
+          <Link to={`/organise/events/${event.id}/bookings`} className="font-bold">
+            Bookings
+          </Link>
           <Link to={`/organise/events/${event.id}/staff`} className="font-bold">
             Gate staff
           </Link>
-          <Link to={`/organise/events/${event.id}/money`} className="font-bold">
-            Deposit and payout
-          </Link>
+          {isOwner ? (
+            <Link to={`/organise/events/${event.id}/money`} className="font-bold">
+              Deposit and payout
+            </Link>
+          ) : null}
         </div>
       </Section>
 
@@ -213,6 +242,27 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
       ) : null}
 
       {editable ? (
+        <Section title="Postpone event">
+          <p className="text-base text-ink-muted">
+            Move the event to a new date. Existing tickets remain valid.
+          </p>
+          <TextField
+            label="New starts at (UTC)"
+            value={postponeStartsAt}
+            onChange={(e) => setPostponeStartsAt(e.target.value)}
+          />
+          <TextField
+            label="New ends at (UTC)"
+            value={postponeEndsAt}
+            onChange={(e) => setPostponeEndsAt(e.target.value)}
+          />
+          <Button variant="secondary" onClick={() => setConfirmPostpone(true)}>
+            Postpone event
+          </Button>
+        </Section>
+      ) : null}
+
+      {editable ? (
         <Section title="Cancel event">
           <p className="text-base text-ink-muted">
             Cancelling stops sales, voids tickets, and queues refunds for buyers.
@@ -222,6 +272,16 @@ function EventManageContent({ event, stats }: { event: Event; stats: OrganiserSt
           </Button>
         </Section>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmPostpone}
+        title="Postpone this event?"
+        effect={`The event moves to ${postponeStartsAt || 'a new date'}. Existing tickets remain valid.`}
+        confirmLabel="Postpone event"
+        loading={busy}
+        onConfirm={() => void confirmPostponeEvent()}
+        onCancel={() => setConfirmPostpone(false)}
+      />
 
       <ConfirmDialog
         open={confirmCancel}

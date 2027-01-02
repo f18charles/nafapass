@@ -51,6 +51,26 @@ const MoneyPage = lazy(() =>
     default: module.MoneyPage,
   })),
 );
+const ApplyPage = lazy(() =>
+  import('../features/organise/ApplyPage').then((module) => ({
+    default: module.ApplyPage,
+  })),
+);
+const BookingsPage = lazy(() =>
+  import('../features/organise/BookingsPage').then((module) => ({
+    default: module.BookingsPage,
+  })),
+);
+const TeamPage = lazy(() =>
+  import('../features/organise/TeamPage').then((module) => ({
+    default: module.TeamPage,
+  })),
+);
+const SettingsPage = lazy(() =>
+  import('../features/organise/SettingsPage').then((module) => ({
+    default: module.SettingsPage,
+  })),
+);
 const AdminOrganisersPage = lazy(() =>
   import('../features/admin/AdminOrganisersPage').then((module) => ({
     default: module.AdminOrganisersPage,
@@ -217,10 +237,42 @@ export function AppRouter() {
             }
           />
           <Route
+            path="/organise/apply"
+            element={
+              <Role title="Organise" roles={['customer', 'organiser', 'event_manager']}>
+                <ApplyPage />
+              </Role>
+            }
+          />
+          <Route
+            path="/organise/events/:id/bookings"
+            element={
+              <Role title="Organise" roles={['organiser', 'event_manager']}>
+                <BookingsPage />
+              </Role>
+            }
+          />
+          <Route
             path="/organise/events/:id/money"
             element={
               <Role title="Organise" roles={['organiser']}>
                 <MoneyPage />
+              </Role>
+            }
+          />
+          <Route
+            path="/organise/team"
+            element={
+              <Role title="Organise" roles={['organiser']}>
+                <TeamPage />
+              </Role>
+            }
+          />
+          <Route
+            path="/organise/settings"
+            element={
+              <Role title="Organise" roles={['organiser']}>
+                <SettingsPage />
               </Role>
             }
           />
