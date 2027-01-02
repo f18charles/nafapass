@@ -15,10 +15,13 @@ make restart SERVICE=booking    # restart one service
 make down                       # stop and remove all containers (keeps volumes)
 make reset                      # stop, remove containers, and remove volumes
 make pull                       # pull published/public images used by the stack
-make build                      # build and tag all local NafaPass images latest
+make build                      # build only missing or out-of-date local NafaPass images
+make push                       # push only Docker Hub images whose source hash differs from local
 ```
 
-`make up` uses local images only. It checks every image referenced by the full stack first and exits with the missing image list without starting any container if one is absent. Run `make build` to create local NafaPass images and `make pull` to fetch published and public images. Fake payment provider is built locally and is not pulled.
+`make up` uses local images only. It checks every image referenced by the full stack first and exits with the missing image list without starting any container if one is absent. It warns when an existing local image is older than its source. Run `make build` to create or refresh only out-of-date local NafaPass images, and `make pull` to fetch published and public images. Fake payment provider is built locally, is not pulled, and is not pushed.
+
+`make push` checks the `nafapass.source-hash` label on local images and Docker Hub images, then pushes only images whose source hash differs. Run `make build` first; it refuses to push missing or stale local images.
 
 Local image names default to `fco1000/nafapass-<service>:latest`, with fake payment provider at `nafapass-fake-payment-provider:latest`. Override with `IMAGE_NAMESPACE=<namespace>` or `IMAGE_TAG=<tag>`.
 
