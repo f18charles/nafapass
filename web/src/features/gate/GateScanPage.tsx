@@ -158,13 +158,21 @@ export function GateScanPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle>{event.name || 'Scan tickets'}</PageTitle>
-          <p className="text-sm text-muted">{event.venue_name}</p>
+          <p className="text-sm text-ink-muted">{event.venue_name}</p>
         </div>
         <div className="rounded-lg border-2 border-ink bg-white px-4 py-2 text-center">
-          <p className="text-sm text-muted">Admitted</p>
+          <p className="text-sm text-ink-muted">Admitted</p>
           <p className="font-display text-3xl font-extrabold">{dashboard.data?.admitted_count ?? 0}</p>
         </div>
       </div>
+
+      {dashboard.isError ? (
+        <ErrorState
+          title="Could not load admitted count"
+          message={dashboard.error instanceof Error ? dashboard.error.message : 'Try again.'}
+          onRetry={() => void dashboard.refetch()}
+        />
+      ) : null}
 
       <div className="overflow-hidden rounded-xl border-2 border-ink bg-ink">
         <video
@@ -180,7 +188,7 @@ export function GateScanPage() {
           {cameraError}
         </p>
       ) : (
-        <p className="text-sm text-muted">Point the camera at the ticket QR code.</p>
+        <p className="text-sm text-ink-muted">Point the camera at the ticket QR code.</p>
       )}
 
       <form

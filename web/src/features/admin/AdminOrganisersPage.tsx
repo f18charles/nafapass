@@ -4,6 +4,7 @@ import { ApiError, adminDecideOrganiser, adminListOrganisers } from '../../api/c
 import type { Organisation } from '../../api/types';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { TextField } from '../../components/TextField';
 import { Empty, ErrorState, Loading, PageTitle } from '../../components/States';
 import { formatDate } from '../../lib/dates';
 
@@ -16,22 +17,29 @@ export function AdminOrganisersPage() {
     queryFn: () => adminListOrganisers('pending'),
   });
   const [pending, setPending] = useState<{ org: Organisation; decision: Decision } | null>(null);
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   async function decide() {
     if (!pending || !pending.org.org_id) return;
+    if (pending.decision === 'reject' && !reason.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      await adminDecideOrganiser(pending.org.org_id, pending.decision);
+      if (pending.decision === 'reject') {
+        await adminDecideOrganiser(pending.org.org_id, 'reject', reason.trim());
+      } else {
+        await adminDecideOrganiser(pending.org.org_id, 'approve');
+      }
       setMessage(
         pending.decision === 'approve'
           ? `${pending.org.name} approved.`
           : `${pending.org.name} rejected.`,
       );
       setPending(null);
+      setReason('');
       await queryClient.invalidateQueries({ queryKey: ['admin-organisers'] });
     } catch (err) {
       setPending(null);
@@ -66,16 +74,24 @@ export function AdminOrganisersPage() {
           {organisations.data.map((org) => (
             <li key={org.org_id} className="rounded-xl border border-line bg-white p-4">
               <p className="font-display text-xl font-bold">{org.name}</p>
-              <p className="text-sm text-muted">
+              <p className="text-sm text-ink-muted">
                 Applied {org.created_at ? formatDate(org.created_at) : 'recently'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button onClick={() => setPending({ org, decision: 'approve' })}>
+                <Button
+                  onClick={() => {
+                    setReason('');
+                    setPending({ org, decision: 'approve' });
+                  }}
+                >
                   Approve
                 </Button>
                 <Button
                   variant="danger"
-                  onClick={() => setPending({ org, decision: 'reject' })}
+                  onClick={() => {
+                    setReason('');
+                    setPending({ org, decision: 'reject' });
+                  }}
                 >
                   Reject
                 </Button>
@@ -95,9 +111,22 @@ export function AdminOrganisersPage() {
         confirmLabel={pending?.decision === 'approve' ? 'Approve' : 'Reject'}
         danger={pending?.decision === 'reject'}
         loading={busy}
+        confirmDisabled={pending?.decision === 'reject' && !reason.trim()}
         onConfirm={() => void decide()}
-        onCancel={() => setPending(null)}
-      />
+        onCancel={() => {
+          setPending(null);
+          setReason('');
+        }}
+      >
+        {pending?.decision === 'reject' ? (
+          <TextField
+            label="Reason for rejection"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            help="The organiser sees this reason."
+          />
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }

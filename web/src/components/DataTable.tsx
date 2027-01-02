@@ -18,7 +18,7 @@ export function DataTable<T>({ rows, columns, rowKey, empty, caption }: DataTabl
   return (
     <div>
       <table className="hidden w-full border-collapse text-left md:table">
-        {caption ? <caption className="pb-2 text-left text-sm text-muted">{caption}</caption> : null}
+        {caption ? <caption className="pb-2 text-left text-sm text-ink-muted">{caption}</caption> : null}
         <thead>
           <tr className="border-b-2 border-ink">
             {columns.map((column) => (
@@ -45,7 +45,7 @@ export function DataTable<T>({ rows, columns, rowKey, empty, caption }: DataTabl
           <dl key={rowKey(row)} className="rounded-xl border border-line bg-white p-3">
             {columns.map((column) => (
               <div key={column.header} className="border-b border-line py-2 last:border-0">
-                <dt className="text-sm font-bold text-muted">{column.header}</dt>
+                <dt className="text-sm font-bold text-ink-muted">{column.header}</dt>
                 <dd className="mt-1 text-base text-ink">{column.cell(row)}</dd>
               </div>
             ))}

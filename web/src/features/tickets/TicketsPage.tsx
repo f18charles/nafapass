@@ -1,10 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { ApiError, getOrderTickets } from '../../api/client';
+import { ApiError, getOrder, getOrderTickets } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TicketStub } from '../../components/TicketStub';
 import { ErrorState, Loading, PageTitle } from '../../components/States';
 import { formatDateTime } from '../../lib/dates';
+import { formatMoney } from '../../lib/money';
+
+const paymentWords: Record<string, string> = {
+  pending: 'Pending payment',
+  paid: 'Paid',
+  rejected: 'Rejected',
+  expired: 'Expired',
+  refunded: 'Refunded',
+};
 
 export function TicketsPage() {
   const { orderId = '' } = useParams();
@@ -23,6 +32,12 @@ export function TicketsPage() {
         return 2000;
       return false;
     },
+  });
+  const orderDetails = useQuery({
+    queryKey: ['ticket-order', orderId],
+    queryFn: () => getOrder(orderId),
+    enabled: Boolean(orderId),
+    retry: false,
   });
 
   if (query.isLoading) return <Loading label="Loading tickets…" />;
@@ -67,7 +82,7 @@ export function TicketsPage() {
         <PageTitle>My tickets</PageTitle>
         <div role="status" className="rounded-xl border border-line bg-white p-5">
           <p className="font-display text-xl font-bold">Still issuing your tickets…</p>
-          <p className="mt-2 text-base text-muted">
+          <p className="mt-2 text-base text-ink-muted">
             This page updates by itself when your tickets are ready.
           </p>
         </div>
@@ -107,7 +122,7 @@ export function TicketsPage() {
       <div>
         <p className="font-display text-2xl font-bold">{order.event_name || 'Event'}</p>
         <p className="text-base">{formatDateTime(order.starts_at)}</p>
-        <p className="text-sm text-muted">{order.venue_name}</p>
+        <p className="text-sm text-ink-muted">{order.venue_name}</p>
       </div>
       <div className="space-y-4">
         {order.tickets.map((ticket) => (
@@ -119,6 +134,26 @@ export function TicketsPage() {
           />
         ))}
       </div>
+      {orderDetails.data ? (
+        <section className="no-print space-y-2 rounded-card border border-line bg-surface p-4">
+          <h2 className="font-display text-xl font-bold">Invoice and refund status</h2>
+          <p className="text-sm text-ink-muted">
+            Order reference: <span className="font-mono text-ink">{orderDetails.data.id}</span>
+          </p>
+          <p className="text-base">
+            Payment status: <strong>{paymentWords[orderDetails.data.status || ''] || orderDetails.data.status}</strong>
+          </p>
+          <p className="text-base">
+            Total: <strong>{formatMoney(orderDetails.data.total_cents || 0, orderDetails.data.currency_code || 'KES')}</strong>
+          </p>
+          <p className="text-base">
+            Refund status:{' '}
+            <strong>
+              {orderDetails.data.status === 'refunded' ? 'Refunded' : 'No refund requested'}
+            </strong>
+          </p>
+        </section>
+      ) : null}
     </div>
   );
 }

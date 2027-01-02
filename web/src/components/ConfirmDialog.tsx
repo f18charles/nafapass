@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
 
 interface ConfirmDialogProps {
@@ -9,6 +9,8 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   danger?: boolean;
   loading?: boolean;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -21,6 +23,8 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   danger = false,
   loading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -52,11 +56,13 @@ export function ConfirmDialog({
         <p id="confirm-effect" className="mt-2 text-base text-ink">
           {effect}
         </p>
+        {children ? <div className="mt-4">{children}</div> : null}
         <div className="mt-5 flex flex-col gap-2 sm:flex-row-reverse">
           <Button
             ref={confirmRef}
             variant={danger ? 'danger' : 'primary'}
             loading={loading}
+            disabled={confirmDisabled}
             onClick={onConfirm}
             className="sm:flex-1"
           >

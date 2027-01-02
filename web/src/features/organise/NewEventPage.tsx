@@ -1,12 +1,22 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
-import { ApiError, addTicketType, createEvent } from '../../api/client';
+import {
+  ApiError,
+  addTicketType,
+  createEvent,
+  payDeposit,
+  publishEvent,
+} from '../../api/client';
+import { getSessionOrgId } from '../../api/auth';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { ErrorState, PageTitle } from '../../components/States';
 import { formatDateTime } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
+import { newIdempotencyKey } from '../../lib/storage';
+import { isPhone } from '../../lib/validation';
+import { requiredDeposit } from './MoneyPage';
 
 interface DetailsForm {
   name: string;
@@ -36,6 +46,8 @@ export function NewEventPage() {
   ]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdEventId, setCreatedEventId] = useState<string | null>(null);
+  const [phone, setPhone] = useState('');
   const {
     register,
     handleSubmit,
@@ -89,33 +101,66 @@ export function NewEventPage() {
     setStep(3);
   }
 
+  const details = getValues();
+  const expectedGrossCents = ticketTypes.reduce(
+    (sum, type) => sum + Math.round(Number(type.price_kes) * 100) * Number(type.capacity),
+    0,
+  );
+  const depositRequired = expectedGrossCents > 0 ? requiredDeposit(expectedGrossCents) : 0;
+
   async function create() {
-    const details = getValues();
-    setBusy(true);
+    const values = getValues();
     setError(null);
+    if (depositRequired > 0 && !isPhone(phone)) {
+      setError('Enter a valid M-Pesa phone number for the deposit.');
+      return;
+    }
+    setBusy(true);
     try {
-      const event = await createEvent({
-        name: details.name.trim(),
-        description: details.description.trim(),
-        venue_name: details.venue_name.trim(),
-        timezone: details.timezone.trim() || 'Africa/Nairobi',
-        starts_at: localInputToIso(details.starts_at),
-        ends_at: localInputToIso(details.ends_at),
-        per_id_limit: Number(details.per_id_limit) || 4,
-      });
-      if (!event.id) throw new Error('The service returned an event without an id.');
-      for (const type of ticketTypes) {
-        await addTicketType(event.id, {
-          name: type.name.trim(),
-          price_cents: Math.round(Number(type.price_kes) * 100),
-          currency_code: 'KES',
-          capacity: Number(type.capacity),
-          on_sale_from: new Date().toISOString(),
-          on_sale_to: localInputToIso(details.starts_at),
-          on_sale: true,
+      let eventId = createdEventId;
+      if (!eventId) {
+        const event = await createEvent({
+          name: values.name.trim(),
+          description: values.description.trim(),
+          venue_name: values.venue_name.trim(),
+          timezone: values.timezone.trim() || 'Africa/Nairobi',
+          starts_at: localInputToIso(values.starts_at),
+          ends_at: localInputToIso(values.ends_at),
+          per_id_limit: Number(values.per_id_limit) || 4,
         });
+        if (!event.id) throw new Error('The service returned an event without an id.');
+        eventId = event.id;
+        for (const type of ticketTypes) {
+          await addTicketType(eventId, {
+            name: type.name.trim(),
+            price_cents: Math.round(Number(type.price_kes) * 100),
+            currency_code: 'KES',
+            capacity: Number(type.capacity),
+            on_sale_from: new Date().toISOString(),
+            on_sale_to: localInputToIso(values.starts_at),
+            on_sale: true,
+          });
+        }
+        setCreatedEventId(eventId);
       }
-      navigate(`/organise/events/${event.id}`, { replace: true });
+      if (depositRequired > 0) {
+        const orgId = getSessionOrgId();
+        if (!orgId) throw new Error('Your session has no organisation. Sign in again.');
+        await payDeposit(
+          {
+            event_id: eventId,
+            org_id: orgId,
+            expected_gross_cents: expectedGrossCents,
+            amount_cents: depositRequired,
+            currency_code: 'KES',
+            provider: 'mpesa',
+            phone: phone.trim(),
+          },
+          newIdempotencyKey(),
+        );
+      }
+      await publishEvent(eventId);
+      navigate(`/organise/events/${eventId}`, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not create the event.');
     } finally {
@@ -123,12 +168,10 @@ export function NewEventPage() {
     }
   }
 
-  const details = getValues();
-
   return (
     <div className="space-y-5">
       <PageTitle>New event</PageTitle>
-      <p className="text-sm font-bold text-muted">Step {step} of 3</p>
+      <p className="text-sm font-bold text-ink-muted">Step {step} of 3</p>
       {error ? <ErrorState title="Could not continue" message={error} /> : null}
 
       {step === 1 ? (
@@ -257,7 +300,7 @@ export function NewEventPage() {
           <div className="rounded-xl border border-line bg-white p-4">
             <h2 className="font-display text-xl font-bold">{details.name}</h2>
             <p className="text-base">{formatDateTime(localInputToIso(details.starts_at))}</p>
-            <p className="text-sm text-muted">{details.venue_name}</p>
+            <p className="text-sm text-ink-muted">{details.venue_name}</p>
             <p className="mt-2 text-base">Limit: {details.per_id_limit} per ID</p>
           </div>
           <ul className="space-y-2">
@@ -270,8 +313,31 @@ export function NewEventPage() {
               </li>
             ))}
           </ul>
+          <div className="space-y-3 rounded-card border border-line bg-surface p-4">
+            <h2 className="font-display text-xl font-bold">Deposit</h2>
+            <p className="text-base">
+              Expected gross at capacity: {formatMoney(expectedGrossCents)}
+            </p>
+            <p className="text-base font-bold">
+              Required deposit: {depositRequired > 0 ? formatMoney(depositRequired) : 'None (free event)'}
+            </p>
+            {depositRequired > 0 ? (
+              <>
+                <p className="text-sm text-ink-muted">
+                  Refundable deposit: 5% of expected gross, minimum KES 2,000.
+                </p>
+                <TextField
+                  label="M-Pesa phone number for deposit"
+                  type="tel"
+                  inputMode="tel"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                />
+              </>
+            ) : null}
+          </div>
           <Button fullWidth loading={busy} onClick={() => void create()}>
-            Create event
+            {depositRequired > 0 ? 'Pay deposit and publish' : 'Create and publish event'}
           </Button>
           <Button variant="secondary" fullWidth disabled={busy} onClick={() => setStep(2)}>
             Back

@@ -26,11 +26,11 @@ export function QuantityStepper({
           onClick={() => canDecrease && onChange(value - 1)}
           disabled={!canDecrease}
           aria-label={`Decrease ${label}`}
-          className="min-h-12 min-w-12 rounded-lg border-2 border-ink bg-white text-xl font-bold text-ink disabled:opacity-40"
+          className="min-h-12 min-w-12 rounded-badge border-2 border-line bg-surface text-xl font-bold text-ink disabled:opacity-40"
         >
           −
         </button>
-        <span aria-live="polite" className="min-w-8 text-center text-xl font-bold">
+        <span aria-live="polite" className="min-w-8 text-center text-xl font-bold text-ink">
           {value}
         </span>
         <button
@@ -38,12 +38,16 @@ export function QuantityStepper({
           onClick={() => canIncrease && onChange(value + 1)}
           disabled={!canIncrease}
           aria-label={`Increase ${label}`}
-          className="min-h-12 min-w-12 rounded-lg border-2 border-ink bg-white text-xl font-bold text-ink disabled:opacity-40"
+          className="min-h-12 min-w-12 rounded-badge border-2 bg-surface text-xl font-bold disabled:opacity-40"
+          style={{
+            borderColor: canIncrease ? 'var(--color-lead)' : 'var(--color-line)',
+            color: canIncrease ? 'var(--color-lead)' : 'var(--color-ink-muted)',
+          }}
         >
           +
         </button>
       </div>
-      {reason ? <p className="text-sm font-bold text-muted">{reason}</p> : null}
+      {reason ? <p className="text-sm font-bold text-ink-muted">{reason}</p> : null}
     </div>
   );
 }

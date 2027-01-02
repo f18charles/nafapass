@@ -277,7 +277,7 @@ export function PayPage() {
       {waiting ? (
         <div role="status" className="rounded-xl border border-line bg-white p-4">
           <p className="font-bold">Waiting for payment confirmation…</p>
-          {!unknown ? <p className="text-base text-muted">Keep this page open.</p> : null}
+          {!unknown ? <p className="text-base text-ink-muted">Keep this page open.</p> : null}
         </div>
       ) : (
         <form
@@ -297,7 +297,7 @@ export function PayPage() {
               visibleProviders?.map((name) => (
                 <label
                   key={name}
-                  className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-field bg-white px-3"
+                  className="flex min-h-12 items-center gap-3 rounded-lg border-2 border-line-strong bg-white px-3"
                 >
                   <input type="radio" value={name} {...register('provider')} />
                   <span className="font-bold">{PROVIDER_LABELS[name]}</span>
@@ -330,6 +330,9 @@ export function PayPage() {
           </Button>
         </form>
       )}
+      <p className="text-sm text-ink-muted">
+        <Link to={`/events/${eventId}`}>Back to event</Link>
+      </p>
     </div>
   );
 }

@@ -8,22 +8,22 @@ export function EventCard({ event }: { event: Event }) {
   return (
     <Link
       to={`/events/${event.id}`}
-      className="block rounded-xl border border-line bg-white p-4 text-ink no-underline transition-colors hover:border-action"
+      className="block rounded-card border border-line bg-surface p-4 text-ink no-underline transition-colors hover:border-lead"
     >
       <div className="flex items-start justify-between gap-3">
         <h2 className="font-display text-xl font-bold">{event.name || 'Untitled event'}</h2>
         {cancelled ? (
-          <span className="shrink-0 rounded bg-danger px-2 py-1 text-sm font-bold text-white">
+          <span className="shrink-0 rounded-badge bg-danger px-2 py-1 text-sm font-bold text-on-danger">
             Cancelled
           </span>
         ) : event.sold_out ? (
-          <span className="shrink-0 rounded bg-marigold px-2 py-1 text-sm font-bold text-ink">
+          <span className="shrink-0 rounded-badge bg-marigold px-2 py-1 text-sm font-bold text-ink">
             Sold out
           </span>
         ) : null}
       </div>
       <p className="mt-2 text-base">{formatDate(event.starts_at)}</p>
-      <p className="text-sm text-muted">{event.venue_name || 'Venue to be announced'}</p>
+      <p className="text-sm text-ink-muted">{event.venue_name || 'Venue to be announced'}</p>
       <p className="mt-3 font-bold">
         {typeof event.starting_price_cents === 'number'
           ? event.starting_price_cents === 0

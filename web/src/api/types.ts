@@ -32,3 +32,92 @@ export type Deposit = BillingComponents['schemas']['Deposit'];
 export type Payout = BillingComponents['schemas']['Payout'];
 export type Refund = BillingComponents['schemas']['Refund'];
 export type EventMoney = BillingComponents['schemas']['EventMoney'];
+
+// Mock-only API shapes for screens without a contract endpoint yet.
+export type OrgRole = 'owner' | 'organiser' | 'staff';
+export type OrgMemberRole = OrgRole;
+
+export interface UserProfile {
+  user_id: string;
+  name: string;
+  email: string;
+  role: string;
+  org_id?: string;
+  org_name?: string;
+  is_admin?: boolean;
+}
+
+export interface OrganiserOverviewEvent {
+  event: Event;
+  stats: OrganiserStats;
+}
+
+export interface OrganiserAction {
+  id: string;
+  title: string;
+  detail?: string;
+  to: string;
+  cta: string;
+}
+
+export interface OrganiserOverview {
+  events: OrganiserOverviewEvent[];
+  totals: { tickets_sold: number; gross_cents: number; currency_code: string };
+  actions: OrganiserAction[];
+}
+
+export interface OrganiserApplication {
+  status: 'none' | 'pending' | 'approved' | 'rejected';
+  org?: Organisation;
+}
+
+export interface EventBooking {
+  order_id: string;
+  event_id: string;
+  buyer_name?: string;
+  buyer_phone?: string;
+  status: string;
+  total_cents: number;
+  currency_code: string;
+  created_at?: string;
+  ticket_count?: number;
+}
+
+export interface OrganisationMember {
+  user_id: string;
+  name: string;
+  email: string;
+  role: OrgRole;
+  events: { id: string; name: string }[];
+}
+
+export interface OrganisationSettings {
+  org_id: string;
+  name: string;
+  status: string;
+  created_at?: string;
+}
+
+export interface AdminOverview {
+  organisers_pending: number;
+  refunds_failed: number;
+  payouts_pending: number;
+  users: number;
+  events: number;
+  actions: OrganiserAction[];
+}
+
+export interface AdminDirectoryUser {
+  user_id: string;
+  name: string;
+  email: string;
+  role: string;
+  org_id?: string;
+  org_name?: string;
+  is_admin: boolean;
+}
+
+export interface AdminDirectory {
+  users: AdminDirectoryUser[];
+  events: Event[];
+}

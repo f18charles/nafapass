@@ -31,6 +31,7 @@ Update this section at each milestone.
 - No secrets or real personal data in code, tests or logs.
 
 ## How to work
+- Commit changes and new files immediately after you make them. Keep commits focused with Conventional Commits.
 - Make small changes within one service where possible.
 - Ask before adding a dependency, a service or infrastructure, or changing a contract.
 - If something is unspecified, ask. Do not invent it.

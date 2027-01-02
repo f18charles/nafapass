@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ApiError, registerUser } from '../../api/client';
+import { ApiError, registerUser, verifyEmail } from '../../api/client';
 import { Button } from '../../components/Button';
 import { TextField } from '../../components/TextField';
 import { ErrorState, PageTitle } from '../../components/States';
@@ -17,6 +17,10 @@ export function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [verifyToken, setVerifyToken] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -46,16 +50,57 @@ export function RegisterPage() {
     }
   }
 
+  async function confirmEmail() {
+    setVerifyError(null);
+    if (!verifyToken.trim()) {
+      setVerifyError('Enter the verification token from your email.');
+      return;
+    }
+    setVerifying(true);
+    try {
+      await verifyEmail(verifyToken.trim());
+      setVerified(true);
+    } catch (err) {
+      setVerifyError(
+        err instanceof ApiError
+          ? 'This verification link is invalid or expired. Request a new one.'
+          : 'Could not verify the email. Try again.',
+      );
+    } finally {
+      setVerifying(false);
+    }
+  }
+
   if (done) {
     return (
       <div className="space-y-4">
         <PageTitle>Create account</PageTitle>
-        <div role="status" className="rounded-xl border-2 border-success bg-white p-5">
-          <p className="font-display text-xl font-bold text-success">Check your email</p>
-          <p className="mt-2 text-base">
-            Verify your email address, then sign in to see your orders.
-          </p>
-        </div>
+        {verified ? (
+          <div role="status" className="rounded-xl border-2 border-success bg-surface p-5">
+            <p className="font-display text-xl font-bold text-success">Email verified</p>
+            <p className="mt-2 text-base">You can sign in now.</p>
+          </div>
+        ) : (
+          <>
+            <div role="status" className="rounded-xl border-2 border-success bg-surface p-5">
+              <p className="font-display text-xl font-bold text-success">Check your email</p>
+              <p className="mt-2 text-base">
+                Enter the verification token from your email to finish creating your account.
+              </p>
+            </div>
+            {verifyError ? (
+              <ErrorState title="Could not verify email" message={verifyError} />
+            ) : null}
+            <TextField
+              label="Verification token"
+              value={verifyToken}
+              onChange={(event) => setVerifyToken(event.target.value)}
+            />
+            <Button fullWidth loading={verifying} onClick={() => void confirmEmail()}>
+              Verify email
+            </Button>
+          </>
+        )}
         <Link to="/sign-in" className="font-bold">
           Sign in
         </Link>

@@ -16,13 +16,16 @@ vi.mock('../../api/client', async () => {
     listOrganiserEvents: vi.fn(),
     getEvent: vi.fn(),
     getOrganiserStats: vi.fn(),
+    getOrganiserOverview: vi.fn(),
     publishEvent: vi.fn(),
     cancelEvent: vi.fn(),
+    postponeEvent: vi.fn(),
     updateEvent: vi.fn(),
     listEventStaff: vi.fn(),
     assignStaff: vi.fn(),
     removeStaff: vi.fn(),
     getEventMoney: vi.fn(),
+    listEventRefunds: vi.fn(),
     listPaymentProviders: vi.fn(),
     payDeposit: vi.fn(),
   };
@@ -72,16 +75,43 @@ describe('organiser screens', () => {
     vi.resetAllMocks();
     vi.mocked(client.getEvent).mockResolvedValue(event);
     vi.mocked(client.getOrganiserStats).mockResolvedValue(stats);
+    vi.mocked(client.listEventRefunds).mockResolvedValue([]);
     vi.mocked(client.listEventStaff).mockResolvedValue([
       { user_id: '33333333-3333-4333-8333-333333333333' },
     ]);
   });
 
-  it('lists my events with status and next action', async () => {
-    vi.mocked(client.listOrganiserEvents).mockResolvedValue([event]);
+  it('lists my events with status, totals and actions needed', async () => {
+    vi.mocked(client.getOrganiserOverview).mockResolvedValue({
+      events: [{ event, stats }],
+      totals: { tickets_sold: 10, gross_cents: 100000, currency_code: 'KES' },
+      actions: [
+        {
+          id: 'draft',
+          title: 'Publish draft event',
+          detail: 'Nairobi Live needs publication.',
+          to: '/organise/events/event-1',
+          cta: 'Open dashboard',
+        },
+      ],
+    });
     renderOrganise(<OrganisePage />, '/organise');
     expect(await screen.findByText('Nairobi Live')).toBeInTheDocument();
+    expect(screen.getByText('Publish draft event')).toBeInTheDocument();
     expect(screen.getByText('Add tickets, pay any deposit, and publish.')).toBeInTheDocument();
+  });
+
+  it('postpones only after confirmation', async () => {
+    vi.mocked(client.postponeEvent).mockResolvedValue({ ...event, version: 2 });
+    renderOrganise(<EventManagePage />, '/organise/events/event-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Postpone event' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Postpone event',
+    )!;
+    fireEvent.click(confirm);
+    await waitFor(() => expect(client.postponeEvent).toHaveBeenCalled());
   });
 
   it('publishes from the management screen', async () => {

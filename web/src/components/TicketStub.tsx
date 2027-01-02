@@ -14,7 +14,7 @@ export function TicketStub({ ticket, order, total = 1 }: TicketStubProps) {
   const voided = ticket.status === 'void';
   return (
     <article className="ticket-stub overflow-hidden rounded-xl border-2 border-ink bg-white">
-      <div className="flex items-center justify-between gap-2 bg-action p-4 text-white">
+      <div className="flex items-center justify-between gap-2 bg-lead p-4 text-white">
         <div>
           <p className="font-display text-xl font-extrabold">
             {order?.event_name || 'Event ticket'}
@@ -41,15 +41,15 @@ export function TicketStub({ ticket, order, total = 1 }: TicketStubProps) {
           <QRCodeSVG
             value={ticket.status === 'valid' ? ticket.code : 'void'}
             size={180}
-            bgColor="#FFFFFF"
-            fgColor="#14213D"
+            bgColor="var(--color-surface)"
+            fgColor="var(--color-ink)"
             title={`Ticket code ${ticket.code}`}
           />
         </div>
         <div className="text-center">
-          <p className="text-sm text-muted">Ticket code</p>
+          <p className="text-sm text-ink-muted">Ticket code</p>
           <p className="font-mono text-2xl font-bold tracking-widest text-ink">{ticket.code}</p>
-          <p className="mt-1 text-sm text-muted">Seat {ticket.seat_no}</p>
+          <p className="mt-1 text-sm text-ink-muted">Seat {ticket.seat_no}</p>
         </div>
       </div>
     </article>

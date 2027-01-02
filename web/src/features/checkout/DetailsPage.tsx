@@ -247,7 +247,7 @@ export function DetailsPage() {
           </Button>
         </form>
       )}
-      <p className="text-sm text-muted">
+      <p className="text-sm text-ink-muted">
         <Link to={`/events/${selection.eventId}`}>Back to event</Link>
       </p>
     </div>

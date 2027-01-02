@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { ApiError, assignStaff, listEventStaff, removeStaff } from '../../api/client';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -120,6 +120,10 @@ export function StaffPage() {
           </ul>
         ) : null}
       </Section>
+
+      <p className="text-sm text-ink-muted">
+        <Link to={`/organise/events/${id}`}>Back to event dashboard</Link>
+      </p>
 
       <ConfirmDialog
         open={Boolean(toRemove)}

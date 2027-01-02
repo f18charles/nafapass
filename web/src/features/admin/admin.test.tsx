@@ -5,8 +5,10 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../../api/client';
 import { AdminOrganisersPage } from './AdminOrganisersPage';
+import { AdminOverviewPage } from './AdminOverviewPage';
 import { AdminPayoutsPage } from './AdminPayoutsPage';
 import { AdminRefundsPage } from './AdminRefundsPage';
+import { AdminUsersPage } from './AdminUsersPage';
 
 vi.mock('../../api/client', async () => {
   const actual = await vi.importActual<typeof import('../../api/client')>('../../api/client');
@@ -18,6 +20,8 @@ vi.mock('../../api/client', async () => {
     adminRetryRefund: vi.fn(),
     listPayouts: vi.fn(),
     approvePayout: vi.fn(),
+    getAdminOverview: vi.fn(),
+    searchAdminDirectory: vi.fn(),
   };
 });
 
@@ -27,6 +31,8 @@ function renderAdmin(ui: ReactNode, path: string) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/admin" element={ui} />
+          <Route path="/admin/users" element={ui} />
           <Route path="/admin/organisers" element={ui} />
           <Route path="/admin/refunds" element={ui} />
           <Route path="/admin/payouts" element={ui} />
@@ -82,6 +88,88 @@ describe('admin queues', () => {
     )!;
     fireEvent.click(confirm);
     await waitFor(() => expect(client.adminRetryRefund).toHaveBeenCalled());
+  });
+
+  it('requires a reason to reject an organiser', async () => {
+    vi.mocked(client.adminListOrganisers).mockResolvedValue([
+      { org_id: 'org-1', name: 'Nairobi Events', status: 'pending' },
+    ]);
+    vi.mocked(client.adminDecideOrganiser).mockResolvedValue(undefined);
+    renderAdmin(<AdminOrganisersPage />, '/admin/organisers');
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = Array.from(dialog.querySelectorAll('button')).find(
+      (button) => button.textContent === 'Reject',
+    )!;
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Reason for rejection'), {
+      target: { value: 'Missing documents' },
+    });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(client.adminDecideOrganiser).toHaveBeenCalledWith(
+        'org-1',
+        'reject',
+        'Missing documents',
+      ),
+    );
+  });
+
+  it('shows admin overview totals and action links', async () => {
+    vi.mocked(client.getAdminOverview).mockResolvedValue({
+      organisers_pending: 2,
+      refunds_failed: 1,
+      payouts_pending: 3,
+      users: 5,
+      events: 4,
+      actions: [
+        {
+          id: 'organisers',
+          title: '2 organisers awaiting approval',
+          to: '/admin/organisers',
+          cta: 'Review approvals',
+        },
+      ],
+    });
+    renderAdmin(<AdminOverviewPage />, '/admin');
+    expect(await screen.findByText('2 organisers awaiting approval')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review approvals' })).toHaveAttribute(
+      'href',
+      '/admin/organisers',
+    );
+    expect(screen.getByText('Pending payouts')).toBeInTheDocument();
+  });
+
+  it('searches users and events in admin directory', async () => {
+    vi.mocked(client.searchAdminDirectory).mockResolvedValue({
+      users: [
+        {
+          user_id: 'user-1',
+          name: 'Wanjiku Kamau',
+          email: 'buyer@nafapass.test',
+          role: 'customer',
+          is_admin: false,
+        },
+      ],
+      events: [
+        {
+          id: 'event-1',
+          name: 'Nairobi Live',
+          venue_name: 'Main Hall',
+          status: 'published',
+          starts_at: '2027-02-01T18:00:00Z',
+        },
+      ],
+    });
+    renderAdmin(<AdminUsersPage />, '/admin/users');
+    expect((await screen.findAllByText('Wanjiku Kamau')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Nairobi Live').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('Search users and events'), {
+      target: { value: 'Nairobi' },
+    });
+    fireEvent.submit(screen.getByRole('search'));
+    await waitFor(() => expect(client.searchAdminDirectory).toHaveBeenCalledWith('Nairobi'));
   });
 
   it('approves a pending payout', async () => {

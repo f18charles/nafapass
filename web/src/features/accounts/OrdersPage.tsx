@@ -64,7 +64,7 @@ export function OrdersPage() {
               cell: (order) => (
                 <div>
                   <p className="font-bold">{order.event_name || 'Event'}</p>
-                  <p className="text-sm text-muted">{formatDate(order.starts_at)}</p>
+                  <p className="text-sm text-ink-muted">{formatDate(order.starts_at)}</p>
                 </div>
               ),
             },
@@ -88,7 +88,7 @@ export function OrdersPage() {
                     View tickets
                   </Link>
                 ) : (
-                  <span className="text-muted">Not available</span>
+                  <span className="text-ink-muted">Not available</span>
                 ),
             },
           ]}
