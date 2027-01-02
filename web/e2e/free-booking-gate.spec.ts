@@ -21,7 +21,7 @@ test('free booking to gate admission', async ({ page }) => {
   await page.getByRole('button', { name: 'Verify and continue' }).click();
 
   await expect(page).toHaveURL(/\/tickets\//);
-  await expect(page.getByText('ABCDEFGH001')).toBeVisible();
+  await expect(page.getByText('ABCDEFGH001', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.goto('/sign-in');
