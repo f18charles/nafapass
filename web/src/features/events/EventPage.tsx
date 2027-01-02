@@ -6,6 +6,7 @@ import type { PublicTicketType } from '../../api/types';
 import { Button } from '../../components/Button';
 import { QuantityStepper } from '../../components/QuantityStepper';
 import { Empty, ErrorState, Loading, PageTitle, Section } from '../../components/States';
+import { AnkaraBand, AnkaraFrame } from '../../components/AnkaraPatterns';
 import { formatDateTime } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { writeSession } from '../../lib/storage';
@@ -103,91 +104,97 @@ export function EventPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <PageTitle>{event.name || 'Event'}</PageTitle>
-        <p className="text-base font-bold">{formatDateTime(event.starts_at)}</p>
-        <p className="text-base text-muted">{event.venue_name || 'Venue to be announced'}</p>
-        {event.description ? <p className="text-base">{event.description}</p> : null}
-      </div>
+      {/* Full-bleed header artwork */}
+      <AnkaraBand height={128} variant="bold" ariaLabel="Kitenge lotus & beaded vine header artwork" />
 
-      {flashMessage ? (
-        <p role="status" className="rounded-xl border-2 border-ink bg-marigold p-4 font-bold text-ink">
-          {flashMessage}
-        </p>
-      ) : null}
-
-      {unavailableReason ? (
-        <p role="status" className="rounded-xl border-2 border-ink bg-marigold p-4 font-bold text-ink">
-          {unavailableReason}
-        </p>
-      ) : null}
-
-      <Section title="Choose tickets">
-        <p className="text-sm text-muted">
-          Limit: {perIdLimit} ticket{perIdLimit === 1 ? '' : 's'} per ID.
-        </p>
-        <div className="space-y-3">
-          {types.map((type) => {
-            const value = quantities[type.id] || 0;
-            const closed = salesClosed(type);
-            const unavailable = cancelled || closed || type.remaining === 0;
-            const maxForType = Math.max(
-              0,
-              Math.min(type.remaining, perIdLimit - (totalSelected - value)),
-            );
-            let reason = '';
-            if (cancelled) reason = 'Event cancelled';
-            else if (type.remaining === 0) reason = 'Sold out';
-            else if (closed) reason = 'Sales closed';
-            else if (value >= type.remaining)
-              reason = `Only ${type.remaining} remaining`;
-            else if (totalSelected >= perIdLimit || totalSelected + 1 > perIdLimit)
-              reason = `Limit is ${perIdLimit} per ID`;
-
-            return (
-              <div key={type.id} className="rounded-xl border border-line bg-white p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-display text-lg font-bold">{type.name}</h3>
-                    <p className="text-base font-bold">
-                      {type.price_cents === 0
-                        ? 'Free'
-                        : formatMoney(type.price_cents, type.currency_code)}
-                    </p>
-                    <p className="text-sm text-muted">
-                      {type.remaining === 0
-                        ? 'Sold out'
-                        : `${type.remaining} remaining`}
-                    </p>
-                  </div>
-                  <QuantityStepper
-                    label={`${type.name} quantity`}
-                    value={value}
-                    max={unavailable ? 0 : maxForType}
-                    onChange={(next) => updateQuantity(type.id, next)}
-                    reason={reason}
-                  />
-                </div>
-              </div>
-            );
-          })}
+      {/* Main card wrapped in wax-print frame */}
+      <AnkaraFrame className="space-y-6">
+        <div className="space-y-2">
+          <PageTitle>{event.name || 'Event'}</PageTitle>
+          <p className="text-base font-bold">{formatDateTime(event.starts_at)}</p>
+          <p className="text-base text-ink-muted">{event.venue_name || 'Venue to be announced'}</p>
+          {event.description ? <p className="text-base">{event.description}</p> : null}
         </div>
-      </Section>
 
-      <div className="space-y-2">
-        {totalSelected > 0 ? (
-          <p className="text-lg font-bold">
-            Total: {formatMoney(totalCents, currency)}
+        {flashMessage ? (
+          <p role="status" className="rounded-card border-2 border-ink bg-marigold p-4 font-bold text-ink">
+            {flashMessage}
           </p>
         ) : null}
-        <Button
-          fullWidth
-          disabled={Boolean(unavailableReason) || totalSelected === 0}
-          onClick={continueToCheckout}
-        >
-          Continue
-        </Button>
-      </div>
+
+        {unavailableReason ? (
+          <p role="status" className="rounded-card border-2 border-ink bg-marigold p-4 font-bold text-ink">
+            {unavailableReason}
+          </p>
+        ) : null}
+
+        <Section title="Choose tickets">
+          <p className="text-sm text-ink-muted">
+            Limit: {perIdLimit} ticket{perIdLimit === 1 ? '' : 's'} per ID.
+          </p>
+          <div className="space-y-3">
+            {types.map((type) => {
+              const value = quantities[type.id] || 0;
+              const closed = salesClosed(type);
+              const unavailable = cancelled || closed || type.remaining === 0;
+              const maxForType = Math.max(
+                0,
+                Math.min(type.remaining, perIdLimit - (totalSelected - value)),
+              );
+              let reason = '';
+              if (cancelled) reason = 'Event cancelled';
+              else if (type.remaining === 0) reason = 'Sold out';
+              else if (closed) reason = 'Sales closed';
+              else if (value >= type.remaining)
+                reason = `Only ${type.remaining} remaining`;
+              else if (totalSelected >= perIdLimit || totalSelected + 1 > perIdLimit)
+                reason = `Limit is ${perIdLimit} per ID`;
+
+              return (
+                <div key={type.id} className="rounded-card border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-ink">{type.name}</h3>
+                      <p className="text-base font-bold text-ink">
+                        {type.price_cents === 0
+                          ? 'Free'
+                          : formatMoney(type.price_cents, type.currency_code)}
+                      </p>
+                      <p className="text-sm text-ink-muted">
+                        {type.remaining === 0
+                          ? 'Sold out'
+                          : `${type.remaining} remaining`}
+                      </p>
+                    </div>
+                    <QuantityStepper
+                      label={`${type.name} quantity`}
+                      value={value}
+                      max={unavailable ? 0 : maxForType}
+                      onChange={(next) => updateQuantity(type.id, next)}
+                      reason={reason}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+
+        <div className="space-y-2">
+          {totalSelected > 0 ? (
+            <p className="text-lg font-bold text-ink">
+              Total: {formatMoney(totalCents, currency)}
+            </p>
+          ) : null}
+          <Button
+            fullWidth
+            disabled={Boolean(unavailableReason) || totalSelected === 0}
+            onClick={continueToCheckout}
+          >
+            Continue
+          </Button>
+        </div>
+      </AnkaraFrame>
     </div>
   );
 }
